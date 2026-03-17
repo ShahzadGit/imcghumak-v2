@@ -1,0 +1,322 @@
+// ============================================
+// T042: Role-Based Navigation Configuration
+// Defines navigation items for each user role
+// ============================================
+
+import {
+  LayoutDashboard,
+  Users,
+  BookOpen,
+  Calendar,
+  GraduationCap,
+  ClipboardList,
+  Settings,
+  User,
+  UsersRound,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
+import type { Role, StudentStatus } from "@prisma/client";
+
+export interface NavItem {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+  description?: string;
+}
+
+export interface NavSection {
+  title?: string;
+  items: NavItem[];
+}
+
+// Navigation configuration by role
+const navigationConfig: Record<Role, NavSection[]> = {
+  ADMIN: [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          title: "Overview",
+          href: "/dashboard/admin",
+          icon: LayoutDashboard,
+          description: "System overview and statistics",
+        },
+      ],
+    },
+    {
+      title: "User Management",
+      items: [
+        {
+          title: "All Users",
+          href: "/dashboard/admin/users",
+          icon: Users,
+          description: "Manage all user accounts",
+        },
+      ],
+    },
+    {
+      title: "Academic",
+      items: [
+        {
+          title: "Courses",
+          href: "/dashboard/admin/courses",
+          icon: BookOpen,
+          description: "Manage courses and assignments",
+        },
+        {
+          title: "Schedule",
+          href: "/dashboard/admin/schedule",
+          icon: Calendar,
+          description: "Academic calendar and timetables",
+        },
+      ],
+    },
+    {
+      title: "System",
+      items: [
+        {
+          title: "Settings",
+          href: "/dashboard/admin/settings",
+          icon: Settings,
+          description: "System configuration",
+        },
+      ],
+    },
+  ],
+
+  FACULTY: [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          title: "Overview",
+          href: "/dashboard/faculty",
+          icon: LayoutDashboard,
+          description: "Your teaching dashboard",
+        },
+      ],
+    },
+    {
+      title: "Teaching",
+      items: [
+        {
+          title: "My Courses",
+          href: "/dashboard/faculty/courses",
+          icon: BookOpen,
+          description: "Courses assigned to you",
+        },
+        {
+          title: "Attendance",
+          href: "/dashboard/faculty/attendance",
+          icon: ClipboardList,
+          description: "Mark and view attendance",
+        },
+        {
+          title: "Schedule",
+          href: "/dashboard/faculty/schedule",
+          icon: Calendar,
+          description: "Your class schedule",
+        },
+      ],
+    },
+    {
+      title: "Account",
+      items: [
+        {
+          title: "Profile",
+          href: "/dashboard/faculty/profile",
+          icon: User,
+          description: "Your profile settings",
+        },
+      ],
+    },
+  ],
+
+  STUDENT: [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          title: "Overview",
+          href: "/dashboard/student",
+          icon: LayoutDashboard,
+          description: "Your student dashboard",
+        },
+      ],
+    },
+    {
+      title: "Academic",
+      items: [
+        {
+          title: "My Courses",
+          href: "/dashboard/student/courses",
+          icon: BookOpen,
+          description: "Your enrolled courses",
+        },
+        {
+          title: "Results",
+          href: "/dashboard/student/results",
+          icon: GraduationCap,
+          description: "View your grades and results",
+        },
+        {
+          title: "Schedule",
+          href: "/dashboard/student/schedule",
+          icon: Calendar,
+          description: "Your class schedule",
+        },
+      ],
+    },
+    {
+      title: "Account",
+      items: [
+        {
+          title: "Profile",
+          href: "/dashboard/student/profile",
+          icon: User,
+          description: "Your profile settings",
+        },
+      ],
+    },
+  ],
+
+  STAFF: [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          title: "Overview",
+          href: "/dashboard/staff",
+          icon: LayoutDashboard,
+          description: "Your staff dashboard",
+        },
+      ],
+    },
+    {
+      title: "Work",
+      items: [
+        {
+          title: "Tasks",
+          href: "/dashboard/staff/tasks",
+          icon: ClipboardList,
+          description: "Your assigned tasks",
+        },
+      ],
+    },
+    {
+      title: "Account",
+      items: [
+        {
+          title: "Profile",
+          href: "/dashboard/staff/profile",
+          icon: User,
+          description: "Your profile settings",
+        },
+      ],
+    },
+  ],
+
+  PARENT: [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          title: "Overview",
+          href: "/dashboard/parent",
+          icon: LayoutDashboard,
+          description: "Your parent dashboard",
+        },
+      ],
+    },
+    {
+      title: "Children",
+      items: [
+        {
+          title: "My Children",
+          href: "/dashboard/parent/children",
+          icon: UsersRound,
+          description: "View your children's profiles",
+        },
+        {
+          title: "Progress",
+          href: "/dashboard/parent/progress",
+          icon: TrendingUp,
+          description: "Academic progress reports",
+        },
+      ],
+    },
+    {
+      title: "Account",
+      items: [
+        {
+          title: "Profile",
+          href: "/dashboard/parent/profile",
+          icon: User,
+          description: "Your profile settings",
+        },
+      ],
+    },
+  ],
+};
+
+// T146: Student statuses that have access to academic nav links
+const academicAccessStatuses: StudentStatus[] = ["ENROLLED", "GRADUATED"];
+
+/**
+ * Get navigation sections for a specific role
+ * T146: For STUDENT role, filters academic nav based on student status
+ */
+export function getNavigationForRole(
+  role: Role,
+  studentStatus?: StudentStatus | null
+): NavSection[] {
+  const sections = navigationConfig[role] || navigationConfig.STUDENT;
+
+  // T146: Filter student navigation based on status
+  if (role === "STUDENT" && studentStatus && !academicAccessStatuses.includes(studentStatus)) {
+    return sections.filter((section) => section.title !== "Academic");
+  }
+
+  return sections;
+}
+
+/**
+ * Get the default dashboard path for a role
+ */
+export function getDashboardPathForRole(role: Role): string {
+  const roleToPath: Record<Role, string> = {
+    ADMIN: "/dashboard/admin",
+    FACULTY: "/dashboard/faculty",
+    STUDENT: "/dashboard/student",
+    STAFF: "/dashboard/staff",
+    PARENT: "/dashboard/parent",
+  };
+  return roleToPath[role] || "/dashboard/student";
+}
+
+/**
+ * Check if a user with the given role can access a specific path
+ */
+export function canAccessPath(role: Role, path: string): boolean {
+  // Admin can access everything
+  if (role === "ADMIN") return true;
+
+  // Check if path matches the role
+  const rolePrefix = `/dashboard/${role.toLowerCase()}`;
+  return path.startsWith(rolePrefix);
+}
+
+/**
+ * Get role display name
+ */
+export function getRoleDisplayName(role: Role): string {
+  const displayNames: Record<Role, string> = {
+    ADMIN: "Administrator",
+    FACULTY: "Faculty Member",
+    STUDENT: "Student",
+    STAFF: "Staff Member",
+    PARENT: "Parent/Guardian",
+  };
+  return displayNames[role] || role;
+}

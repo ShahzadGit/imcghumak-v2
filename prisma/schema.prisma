@@ -1,0 +1,304 @@
+// ============================================
+// IMCG Humak - Prisma Schema
+// Feature: Role-Based Authentication
+// ============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // Direct connection for migrations (bypasses pooling)
+}
+
+// ============================================
+// T005: Role Enum
+// Defines the 5 user roles for the IMCG Humak portal
+// ============================================
+enum Role {
+  ADMIN
+  FACULTY
+  STUDENT
+  STAFF
+  PARENT
+}
+
+// ============================================
+// T114: StudentStatus Enum
+// Lifecycle states for student progression
+// ============================================
+enum StudentStatus {
+  APPLICANT
+  ADMITTED
+  ENROLLED
+  SUSPENDED
+  WITHDRAWN
+  EXPELLED
+  REJECTED
+  GRADUATED
+}
+
+// ============================================
+// T115: Gender Enum
+// ============================================
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+// ============================================
+// T116: ApplicationStatus Enum
+// Status for admission applications
+// ============================================
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ============================================
+// T006: User Model
+// Core user entity with Auth.js required fields
+// ============================================
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  password      String?   // Null for OAuth-only users (hashed with bcrypt)
+  image         String?
+  role          Role      @default(STUDENT)
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Auth.js relations
+  accounts Account[]
+  sessions Session[]
+
+  // Role-specific profiles (one-to-one, optional)
+  faculty Faculty?
+  student Student?
+  staff   Staff?
+  parent  Parent?
+
+  @@index([role])
+  @@index([isActive])
+  @@map("users")
+}
+
+// ============================================
+// T007: Account Model
+// OAuth provider linkage for Auth.js
+// Stores OAuth tokens and provider information
+// ============================================
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+// ============================================
+// T008: Session Model
+// Database session storage for Auth.js
+// Used when database sessions are enabled
+// ============================================
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ============================================
+// T009: VerificationToken Model
+// Email verification tokens for Auth.js
+// Used for email verification flow
+// ============================================
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================
+// T010/T108: Faculty Model (renamed from FacultyProfile)
+// Extended profile for faculty members
+// ============================================
+model Faculty {
+  id            String    @id @default(cuid())
+  userId        String    @unique @map("user_id")
+  employeeId    String?   @unique @map("employee_id")
+  department    String?
+  designation   String?
+  qualification String?
+  joiningDate   DateTime? @map("joining_date")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([department])
+  @@map("faculty_profiles")
+}
+
+// ============================================
+// T011/T107/T117-T121: Student Model
+// Full lifecycle entity for student progression
+// ============================================
+model Student {
+  id        String @id @default(cuid())
+  userId    String @unique @map("user_id")
+
+  // T117: Lifecycle status
+  status StudentStatus @default(APPLICANT)
+
+  // Existing fields
+  rollNumber String? @unique @map("roll_number")
+  class      String?
+  section    String?
+  parentId   String? @map("parent_id")
+
+  // T118: Personal data fields
+  dob            DateTime? @map("dob")
+  gender         Gender?
+  cnic           String?   @unique
+  contact        String?
+  contactWtp     String?   @map("contact_wtp")
+  presentAddress String?   @map("present_address")
+  avatar         String?
+  lastInstitute  String?   @map("last_institute")
+
+  // T119: Academic fields
+  boardOrUniReg String? @unique @map("board_or_uni_reg")
+  classId       Int?    @map("class_id")
+  groupId       Int?    @map("group_id")
+  sectionId     Int?    @map("section_id")
+  session       String?
+
+  // T120: Lifecycle date fields
+  admissionDate  DateTime? @map("admission_date")
+  applicationDate DateTime? @map("application_date")
+  graduationDate  DateTime? @map("graduation_date")
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admissionApplications AdmissionApplication[]
+
+  // T121: Indexes
+  @@index([parentId])
+  @@index([status])
+  @@index([classId])
+  @@index([session])
+  @@map("student_profiles")
+}
+
+// ============================================
+// T122-T124: AdmissionApplication Model
+// Tracks admission application history per student
+// ============================================
+model AdmissionApplication {
+  id              String            @id @default(cuid())
+  studentId       String            @map("student_id")
+  appliedClass    String?           @map("applied_class")
+  applicationDate DateTime          @default(now()) @map("application_date")
+  decisionDate    DateTime?         @map("decision_date")
+  status          ApplicationStatus @default(PENDING)
+  documents       String?           @db.Text
+  remarks         String?           @db.Text
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([status])
+  @@map("admission_applications")
+}
+
+// ============================================
+// T012/T110: Staff Model (renamed from StaffProfile)
+// Extended profile for staff members
+// ============================================
+model Staff {
+  id          String    @id @default(cuid())
+  userId      String    @unique @map("user_id")
+  employeeId  String?   @unique @map("employee_id")
+  department  String?
+  designation String?
+  joiningDate DateTime? @map("joining_date")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([department])
+  @@map("staff_profiles")
+}
+
+// ============================================
+// T013/T109: Parent Model (renamed from ParentProfile)
+// Extended profile for parents
+// ============================================
+model Parent {
+  id         String   @id @default(cuid())
+  userId     String   @unique @map("user_id")
+  cnic       String?  @unique
+  occupation String?
+  phone      String?
+  address    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("parent_profiles")
+}
+
+// ============================================
+// T095: PasswordResetToken Model
+// Stores password reset tokens for self-service password recovery
+// Tokens expire after 1 hour and are single-use
+// ============================================
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expires   DateTime
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([email, token])
+  @@index([email])
+  @@index([expires])
+  @@map("password_reset_tokens")
+}

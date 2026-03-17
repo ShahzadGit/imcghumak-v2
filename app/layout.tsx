@@ -3,9 +3,8 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import Navbar from "@/components/home/NavbarHome";
-import Footer from "@/components/home/Footer";
 import { Analytics } from "@vercel/analytics/next";
+import { SessionProvider } from "@/components/providers/SessionProvider";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -91,37 +90,37 @@ export default function RootLayout({
     // <ClerkProvider>
     <html lang="en">
       <body className={inter.className}>
-        <Navbar />
-        {children}
-        <ToastContainer position="bottom-right" theme="dark" />
-        <Footer />
-        <Analytics />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "EducationalOrganization",
-              name: "Islamabad Model College for Girls, Humak",
-              alternateName: "IMCG Humak",
-              url: "https://imcghumak.edu.pk",
-              logo: "https://imcghumak.edu.pk/logo.png",
-              address: {
-                "@type": "PostalAddress",
-                streetAddress: "Humak",
-                addressLocality: "Islamabad",
-                addressRegion: "ICT",
-                postalCode: "44000",
-                addressCountry: "PK",
-              },
-              sameAs: ["https://www.facebook.com/share/1ANQcqrEyg/"],
-              founder: {
-                "@type": "Organization",
-                name: "Federal Directorate of Education",
-              },
-            }),
-          }}
-        />
+        <SessionProvider>
+          {children}
+          <ToastContainer position="bottom-right" theme="dark" />
+          <Analytics />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify({
+                "@context": "https://schema.org",
+                "@type": "EducationalOrganization",
+                name: "Islamabad Model College for Girls, Humak",
+                alternateName: "IMCG Humak",
+                url: "https://imcghumak.edu.pk",
+                logo: "https://imcghumak.edu.pk/logo.png",
+                address: {
+                  "@type": "PostalAddress",
+                  streetAddress: "Humak",
+                  addressLocality: "Islamabad",
+                  addressRegion: "ICT",
+                  postalCode: "44000",
+                  addressCountry: "PK",
+                },
+                sameAs: ["https://www.facebook.com/share/1ANQcqrEyg/"],
+                founder: {
+                  "@type": "Organization",
+                  name: "Federal Directorate of Education",
+                },
+              }),
+            }}
+          />
+        </SessionProvider>
       </body>
     </html>
     // </ClerkProvider>

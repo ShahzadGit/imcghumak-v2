@@ -1,0 +1,335 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id       String @id
+  username String @unique
+
+  @@map("admins")
+}
+
+// ---------- Lookup Tables ----------
+
+model Class {
+  classID      Int               @id @default(autoincrement())
+  className    String
+  students     StudentsEnrolled[]
+  courses      Course[]
+  assigned     AssignedCourse[]
+  results      Result[]
+  Announcement Announcement[]
+  Event        Event[]
+
+  @@map("classes")
+  TimetableEntry TimetableEntry[]
+}
+
+model Group {
+  groupID   Int               @id @default(autoincrement())
+  groupName String
+  students  StudentsEnrolled[]
+
+  @@map("groups")
+}
+
+model Section {
+  sectionID   Int               @id @default(autoincrement())
+  sectionName String
+  students    StudentsEnrolled[]
+  assigned    AssignedCourse[]
+  results     Result[]
+
+  @@map("sections")
+  TimetableEntry TimetableEntry[]
+}
+
+// ---------- Parents ----------
+
+model Parent {
+  id              BigInt              @id @default(autoincrement())
+  fullName        String
+  occupation      String?
+  isGuardian      Boolean?            @default(false)
+  cnic            String?
+  contact         String?
+  contactWtp      String?
+  presentAddress  String?
+  avatar          String?
+  gender          Gender?
+  email           String?             @unique
+  children        StudentsEnrolled[]
+
+  @@map("parents")
+}
+
+// ---------- Students & Academics ----------
+
+model StudentsEnrolled {
+  id                BigInt              @id @default(autoincrement())
+  rollNo            String?             @unique
+  fullname          String?
+  classID           Int?
+  groupID           Int?
+  sectionID         Int?
+  session           String?
+  username          String?
+  dob               DateTime?
+  gender            Gender?
+  cnic              String?
+  contact           String?
+  contactWtp        String?
+  presentAddress    String?
+  avatar            String?
+  lastInstitute     String?
+  parentId          BigInt?
+  
+  class             Class?              @relation(fields: [classID], references: [classID])
+  group             Group?              @relation(fields: [groupID], references: [groupID])
+  section           Section?            @relation(fields: [sectionID], references: [sectionID])
+  parent            Parent?             @relation(fields: [parentId], references: [id])
+
+  academicRecords   AcademicRecord[]
+  registeredCourses RegisteredCourse[]
+  monthlyAttendance MonthlyAttendance[]
+  results           Result[]
+
+  @@map("students_enrolled")
+}
+
+model AcademicRecord {
+  id             Int               @id @default(autoincrement())
+  studentId      BigInt
+  degreeName     String?
+  passing_year   Int?
+  board_rollNo   Int?
+  total_marks    Int?
+  marks_obtained Int?
+
+  student        StudentsEnrolled  @relation(fields: [studentId], references: [id])
+
+  @@map("academic_records")
+}
+
+// ---------- Registered Courses of Students ----------
+
+model RegisteredCourse {
+  id         BigInt   @id @default(autoincrement())
+  studentID  BigInt
+  courseID   Int
+  status     RegistrationStatus @default(ACTIVE)
+  registeredAt DateTime @default(now())
+  droppedAt   DateTime?
+
+  student    StudentsEnrolled  @relation(fields: [studentID], references: [id])
+  course     Course            @relation(fields: [courseID], references: [courseID])
+
+  @@map("registered_courses")
+  @@unique([studentID, courseID]) // ✅ Enforces uniqueness
+}
+
+// ---------- Courses ----------
+
+model Course {
+  courseID          Int                  @id @default(autoincrement())
+  courseName        String
+  isCompulsory      Boolean              @default(false)
+  classID           Int?
+
+  class             Class?               @relation(fields: [classID], references: [classID])
+  registered        RegisteredCourse[]
+  assigned          AssignedCourse[]
+  monthlyAttendance MonthlyAttendance[]
+  results           Result[]
+  faculty           Faculty[]
+
+  @@map("courses")
+  TimetableEntry TimetableEntry[]
+}
+
+// ---------- Faculty ----------
+
+model Faculty {
+  id                BigInt              @id @default(autoincrement())
+  fullName          String?
+  username          String?
+  description       String?
+  personnelNo       BigInt?
+  designation       String?
+  email             String?
+  avatar            String?
+  cnic              String?
+  contact           String?
+  gender            Gender?
+
+  courses           Course[]
+  assignedCourses   AssignedCourse[]
+  monthlyAttendance MonthlyAttendance[]
+  results           Result[]
+
+  @@map("faculty")
+  TimetableEntry TimetableEntry[]
+}
+
+// ---------- Teaching & Attendance ----------
+
+model AssignedCourse {
+  id          BigInt   @id @default(autoincrement())
+  facultyID   BigInt?
+  courseID    Int?
+  classID     Int?
+  sectionID   Int?
+  session     String?
+  status      AssignmentStatus @default(ACTIVE)
+  assignedAt  DateTime @default(now())
+  unassignedAt DateTime?
+
+  faculty     Faculty?  @relation(fields: [facultyID], references: [id])
+  course      Course?   @relation(fields: [courseID], references: [courseID])
+  class       Class?    @relation(fields: [classID], references: [classID])
+  section     Section?  @relation(fields: [sectionID], references: [sectionID])
+
+  @@map("assigned_courses")
+}
+
+model MonthlyAttendance {
+  id               BigInt             @id @default(autoincrement())
+  studentID        BigInt
+  courseID         Int
+  facultyID        BigInt?
+  month            String?
+  year             String?
+  totalLectures    Int?
+  attendedLectures Int?
+
+  student          StudentsEnrolled   @relation(fields: [studentID], references: [id])
+  course           Course             @relation(fields: [courseID], references: [courseID])
+  faculty          Faculty?           @relation(fields: [facultyID], references: [id])
+
+  @@map("monthly_attendance")
+  @@unique([studentID, courseID, month, year])
+}
+
+// ---------- Weekly Time Table  ----------
+
+model TimetableEntry {
+  id          Int      @id @default(autoincrement())
+  facultyID   BigInt
+  courseID    Int
+  classID     Int
+  sectionID   Int
+  days        String?
+  startTime   DateTime
+  endTime     DateTime
+  roomNo      String?
+
+  faculty     Faculty   @relation(fields: [facultyID], references: [id])
+  course      Course    @relation(fields: [courseID], references: [courseID])
+  class       Class     @relation(fields: [classID], references: [classID])
+  section     Section   @relation(fields: [sectionID], references: [sectionID])
+
+  @@map("timetable_entries")
+}
+
+// ---------- Assessments & Results ----------
+
+model Assessment {
+  assessmentID Int      @id @default(autoincrement())
+  title        String?
+  startDate    DateTime?
+  endDate      DateTime?
+  type         AssessmentType?
+  results      Result[]
+
+  @@map("assessments")
+}
+
+model Result {
+  resultID       Int         @id @default(autoincrement())
+  assessmentID   Int
+  studentID      BigInt
+  courseID       Int
+  classID        Int
+  sectionID      Int
+  facultyID      BigInt
+  maxMarks       Int?
+  marksObtained  Int?
+  passMarks      Int?
+  dateConducted  DateTime?
+
+  assessment     Assessment       @relation(fields: [assessmentID], references: [assessmentID])
+  student        StudentsEnrolled  @relation(fields: [studentID], references: [id])
+  course         Course            @relation(fields: [courseID], references: [courseID])
+  class          Class             @relation(fields: [classID], references: [classID])
+  section        Section           @relation(fields: [sectionID], references: [sectionID])
+  faculty        Faculty           @relation(fields: [facultyID], references: [id])
+
+  @@map("results")
+  @@unique([studentID, courseID, assessmentID ])
+}
+
+model Event {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  startTime   DateTime
+  endTime     DateTime
+
+  classId Int?
+  class   Class? @relation(fields: [classId], references: [classID])
+
+  @@map("events")
+}
+
+model Announcement {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  date        DateTime
+
+  classId Int?
+  class   Class? @relation(fields: [classId], references: [classID])
+
+  @@map("announcements")
+}
+
+// ---------- Enumerations Gender ----------
+enum Gender {
+  Male
+  Female
+}
+
+// ---------- Enumerations for Results ----------
+enum AssessmentType {
+  Exam
+  Test
+  Assignment
+}
+
+// ---------- Enumerations for TimeTable ----------
+enum Day {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+}
+
+// ---------- Enumerations for Students Registered Courses ----------
+enum RegistrationStatus {
+  ACTIVE
+  DROPPED
+  COMPLETED
+}
+
+// ---------- Enumerations for Faculty Assigned Courses ----------
+enum AssignmentStatus {
+  ACTIVE
+  INACTIVE
+  TRANSFERRED
+}

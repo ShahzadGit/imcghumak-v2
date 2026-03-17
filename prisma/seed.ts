@@ -1,0 +1,246 @@
+// ============================================
+// T023: Prisma Seed Script
+// Creates initial Admin user for system operation
+// T144+T145: Student records at various statuses + AdmissionApplications
+// Following /prisma-expert best practices
+// ============================================
+
+import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../lib/auth-utils";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  console.log("🌱 Starting database seed...");
+
+  // ============================================
+  // Create Initial Admin User
+  // ============================================
+  const adminEmail = "admin@imcghumak.edu.pk";
+  const adminPassword = "Admin@123"; // Default password - MUST be changed on first login
+
+  // Check if admin already exists
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: adminEmail },
+  });
+
+  if (existingAdmin) {
+    console.log(`✓ Admin user already exists: ${adminEmail}`);
+  } else {
+    // Hash the password using bcrypt with 12 rounds
+    const hashedPassword = await hashPassword(adminPassword);
+
+    const admin = await prisma.user.create({
+      data: {
+        email: adminEmail,
+        name: "System Administrator",
+        password: hashedPassword,
+        role: "ADMIN",
+        isActive: true,
+        emailVerified: new Date(), // Mark as verified
+      },
+    });
+
+    console.log(`✓ Admin user created: ${admin.email}`);
+    console.log(`  - ID: ${admin.id}`);
+    console.log(`  - Role: ${admin.role}`);
+    console.log(`  - Default Password: ${adminPassword}`);
+    console.log(`  ⚠️  IMPORTANT: Change password after first login!`);
+  }
+
+  // ============================================
+  // Create Sample Users for Testing (Development Only)
+  // T144: Includes Student records at various statuses
+  // ============================================
+  if (process.env.NODE_ENV === "development") {
+    const testUsers = [
+      {
+        email: "faculty@imcghumak.edu.pk",
+        name: "Test Faculty",
+        role: "FACULTY" as const,
+        password: "Faculty@123",
+      },
+      {
+        email: "student@imcghumak.edu.pk",
+        name: "Test Student (Enrolled)",
+        role: "STUDENT" as const,
+        password: "Student@123",
+        studentData: {
+          status: "ENROLLED" as const,
+          rollNumber: "2025-001",
+          class: "10",
+          section: "A",
+          session: "2025-2026",
+          admissionDate: new Date("2025-03-15"),
+          applicationDate: new Date("2025-02-01"),
+        },
+      },
+      {
+        email: "student.applicant@imcghumak.edu.pk",
+        name: "Test Student (Applicant)",
+        role: "STUDENT" as const,
+        password: "Student@123",
+        studentData: {
+          status: "APPLICANT" as const,
+          applicationDate: new Date("2026-01-10"),
+        },
+      },
+      {
+        email: "student.admitted@imcghumak.edu.pk",
+        name: "Test Student (Admitted)",
+        role: "STUDENT" as const,
+        password: "Student@123",
+        studentData: {
+          status: "ADMITTED" as const,
+          admissionDate: new Date("2026-02-01"),
+          applicationDate: new Date("2026-01-05"),
+        },
+      },
+      {
+        email: "student.graduated@imcghumak.edu.pk",
+        name: "Test Student (Graduated)",
+        role: "STUDENT" as const,
+        password: "Student@123",
+        studentData: {
+          status: "GRADUATED" as const,
+          rollNumber: "2020-015",
+          class: "12",
+          section: "B",
+          session: "2023-2024",
+          admissionDate: new Date("2020-04-01"),
+          applicationDate: new Date("2020-03-01"),
+          graduationDate: new Date("2024-06-30"),
+        },
+      },
+      {
+        email: "student.rejected@imcghumak.edu.pk",
+        name: "Test Student (Rejected)",
+        role: "STUDENT" as const,
+        password: "Student@123",
+        studentData: {
+          status: "REJECTED" as const,
+          applicationDate: new Date("2026-01-15"),
+        },
+      },
+      {
+        email: "staff@imcghumak.edu.pk",
+        name: "Test Staff",
+        role: "STAFF" as const,
+        password: "Staff@123",
+      },
+      {
+        email: "parent@imcghumak.edu.pk",
+        name: "Test Parent",
+        role: "PARENT" as const,
+        password: "Parent@123",
+      },
+    ];
+
+    console.log("\n📝 Creating test users (development only)...");
+
+    for (const userData of testUsers) {
+      const existing = await prisma.user.findUnique({
+        where: { email: userData.email },
+      });
+
+      if (existing) {
+        console.log(`  ✓ ${userData.role} user already exists: ${userData.email}`);
+      } else {
+        const hashedPassword = await hashPassword(userData.password);
+
+        const user = await prisma.user.create({
+          data: {
+            email: userData.email,
+            name: userData.name,
+            password: hashedPassword,
+            role: userData.role,
+            isActive: true,
+            emailVerified: new Date(),
+          },
+        });
+
+        // T144: Create Student record if studentData provided
+        if ("studentData" in userData && userData.studentData) {
+          await prisma.student.create({
+            data: {
+              userId: user.id,
+              ...userData.studentData,
+            },
+          });
+          console.log(`  ✓ ${user.role} user created: ${user.email} (status: ${userData.studentData.status})`);
+        } else {
+          console.log(`  ✓ ${user.role} user created: ${user.email}`);
+        }
+      }
+    }
+
+    // T145: Create sample AdmissionApplication records
+    console.log("\n📋 Creating sample admission applications...");
+
+    // Find applicant and rejected students for applications
+    const applicantUser = await prisma.user.findUnique({
+      where: { email: "student.applicant@imcghumak.edu.pk" },
+      include: { student: true },
+    });
+
+    const rejectedUser = await prisma.user.findUnique({
+      where: { email: "student.rejected@imcghumak.edu.pk" },
+      include: { student: true },
+    });
+
+    if (applicantUser?.student) {
+      const existingApps = await prisma.admissionApplication.count({
+        where: { studentId: applicantUser.student.id },
+      });
+
+      if (existingApps === 0) {
+        await prisma.admissionApplication.create({
+          data: {
+            studentId: applicantUser.student.id,
+            appliedClass: "9",
+            applicationDate: new Date("2026-01-10"),
+            status: "PENDING",
+            remarks: "Application submitted online",
+          },
+        });
+        console.log("  ✓ Admission application created for APPLICANT student (PENDING)");
+      } else {
+        console.log("  ✓ Admission applications already exist for APPLICANT student");
+      }
+    }
+
+    if (rejectedUser?.student) {
+      const existingApps = await prisma.admissionApplication.count({
+        where: { studentId: rejectedUser.student.id },
+      });
+
+      if (existingApps === 0) {
+        await prisma.admissionApplication.create({
+          data: {
+            studentId: rejectedUser.student.id,
+            appliedClass: "11",
+            applicationDate: new Date("2026-01-15"),
+            decisionDate: new Date("2026-02-10"),
+            status: "REJECTED",
+            remarks: "Seats filled for the requested class",
+          },
+        });
+        console.log("  ✓ Admission application created for REJECTED student (REJECTED)");
+      } else {
+        console.log("  ✓ Admission applications already exist for REJECTED student");
+      }
+    }
+  }
+
+  console.log("\n✅ Database seed completed successfully!");
+}
+
+main()
+  .then(async () => {
+    await prisma.$disconnect();
+  })
+  .catch(async (e) => {
+    console.error("❌ Seed failed:", e);
+    await prisma.$disconnect();
+    process.exit(1);
+  });

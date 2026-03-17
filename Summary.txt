@@ -1,0 +1,458 @@
+Comprehensive Project Summary: IMCG Humak Website Development
+🎓 Project Overview
+Client: Islamabad Model College for Girls, Humak (IMCG Humak)
+Tech Stack: Next.js 15.3.5, Tailwind CSS 4.1.11, TypeScript, Framer Motion, Shadcn/UI
+Design System: Navy Blue (#1e3a8a) to Pink (#db2777) gradient brand colors
+
+🎨 Global Design System
+CSS Variables (app/globals.css)
+css:root {
+  --color-primary: 30 58 138;        /* Navy Blue */
+  --color-secondary: 219 39 119;     /* Dark Pink */
+  --color-primary-hover: 23 37 84;   /* Darker Navy */
+  --color-secondary-hover: 190 24 93; /* Darker Pink */
+  --color-accent: 236 72 153;        /* Pink accent */
+}
+
+/* Utility Classes */
+.bg-gradient-brand { linear-gradient(to right, navy → pink) }
+.bg-gradient-brand-hover { darker version }
+.text-gradient-brand { gradient text with bg-clip }
+.hover-text-primary { hover effect }
+.focus-ring-primary { focus states for navy }
+.focus-ring-accent { focus states for pink }
+Design Principles
+
+Academic, professional aesthetic
+Consistent navy→pink gradients throughout
+Subtle grid patterns in backgrounds (opacity 0.03-0.08)
+Fade-in animations on scroll (Intersection Observer)
+Responsive: Mobile-first approach
+Accessibility: ARIA labels, semantic HTML, keyboard navigation
+Escaped apostrophes as &apos; (IMPORTANT: avoid ESLint errors)
+
+
+📦 Core Components Built
+1. Navbar Component (components/Navbar.tsx)
+Features:
+
+Fixed position with scroll behavior:
+
+Scrolls down: fades out & slides up (-translate-y-full)
+Scrolls up: fades in & slides down
+
+
+Glassy effect: bg-white/90 backdrop-blur-md
+Logo: 60×60px from /public/logo.png
+Title: "IMCG, Humak" with gradient text
+Z-index hierarchy: Logo (70) > Toggle (60) > Menu (50)
+Mobile: Full-screen hamburger menu with body scroll lock
+Desktop: Horizontal nav links (text-sm lg:text-base)
+CTA button: "Get Started" with gradient
+Transparent variant for hero sections
+
+Nav Links:
+tsxHome, Programs, Faculty, Facilities, Admissions, About, Contact
+Key Implementation:
+tsx// Scroll detection
+const [isVisible, setIsVisible] = useState(true);
+const [lastScrollY, setLastScrollY] = useState(0);
+// Hide on scroll down, show on scroll up
+
+2. Hero Section (components/HeroSection.tsx)
+Features:
+
+Full-screen with gradient background
+Grid pattern with fade at edges
+Academic icons in corners: BookOpen, Pen, Brush, Computer (opacity-10)
+"Welcome to" badge (italic, centered)
+Main headline with Framer Motion animation
+Tagline: "Where intellect meets innovation..."
+Single CTA: "Explore Programs" (white bg, primary text)
+Height: min-h-screen, padding adjusted for navbar
+
+
+3. Statistics Section (components/StatisticsSection.tsx)
+Features:
+
+Title: "Excellence in Numbers"
+2×2 grid (desktop), stacked (mobile)
+Count-up animation using requestAnimationFrame
+Grid pattern background (opacity 0.05)
+Compact cards: p-6 md:p-8
+
+Statistics:
+
+1500+ Active Students
+7+ Active Programs
+10+ Diversified Labs
+30+ Expert Instructors
+
+Key Code:
+tsxconst useCountUp = (end, duration, isInView) => {
+  // Ease-out-quart timing
+  const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+}
+
+4. Principal's Message (components/PrincipalMessage.tsx)
+Features:
+
+Full-screen with blurred building (/public/building.png)
+Overlay: Navy blue 60/50/60 opacity
+White card: bg-white/98 backdrop-blur-lg
+Two columns: 67% text, 33% portrait (/public/principal.png)
+Principal's name in gradient box
+Height: min-h-[75vh]
+
+Content:
+Message by Dr. Humaira Jabeen with drop cap first letter
+
+5. Events Section (components/EventsSection.tsx)
+Features:
+
+Shadcn Carousel with Embla autoplay (5s)
+Fixed height: h-[500px] lg:h-[450px]
+Auto-scrolls, pauses on hover
+Each slide: Gradient left (text) + Image right (placeholder)
+6 example events (future: database-driven)
+
+Key Settings:
+tsxAutoplay({ delay: 5000, stopOnInteraction: true })
+opts={{ align: "start", loop: true }}
+
+6. Testimonials Section (components/TestimonialsSection.tsx)
+Features:
+
+Carousel showing 3 cards simultaneously
+Gradient borders on cards (top, left, bottom - always visible)
+Badge: "Testimonials" centered above heading
+6 testimonials with placeholders
+Auto-scroll every 5 seconds
+
+Card Structure:
+
+Circular avatar placeholder
+Student name, title, designation
+Quote with Quote icon
+Gradient border frame
+
+
+7. FAQs Section (components/FAQsSection.tsx)
+Features:
+
+Shadcn Accordion (one open at a time)
+Left gradient border on all items
+5 FAQs with read-more links (first 3)
+Links: FAQ-1 → /admissions, FAQ-2 → /programs, FAQ-3 → /facilities
+Compact design: fits in viewport
+
+Key Settings:
+tsx<Accordion type="single" collapsible>
+
+📄 Complete Pages Built
+8. About Page (components/AboutPage.tsx)
+Structure:
+
+Hero section (gradient + grid, opacity 0.05)
+Section 1: OUR VISION (diagonal grid pattern)
+Section 2: MISSION STATEMENT (horizontal lines)
+Section 3: COLLEGE INTRODUCTION (circular dots pattern)
+
+Features:
+
+Each section has unique grid pattern
+Titles with half-underline removed
+Fade-in animations
+Hero: pt-32 md:pt-36 (navbar clearance)
+Section padding: py-12 md:py-14
+
+
+9. Programs Page (components/ProgramsPage.tsx)
+Research-Based Content:
+All data from authentic Pakistani sources (QAU, HEC, FBISE)
+Three Programs:
+
+BS (Urdu) - 4 years, 130-136 credit hours
+
+Vertical stripes grid
+Career: Teaching, media, translation
+
+
+ADP (Urdu/Psychology) - 2 years, 60-68 credit hours
+
+Honeycomb dots grid
+Career: Job entry OR BS continuation
+
+
+HSSC (Pre-Medical, Pre-Engineering, General Science, Humanities)
+
+Diagonal wave grid
+4 color-coded stream cards
+Career gateway to universities
+
+
+
+Design Features:
+
+Quick highlight badges
+Introduction/Scope/Prerequisites cards
+Color-coded streams
+
+
+10. Facilities Page (components/FacilitiesPage.tsx)
+15 Facilities with Unique Gradients:
+
+Library (Blue-Cyan)
+Science Labs (Purple-Pink)
+Conference Room (Green-Teal)
+Computer Lab (Orange-Red)
+Home Economics Lab (Indigo-Purple)
+Refreshment Corner (Amber-Orange)
+Transportation (Cyan-Blue)
+Auditorium (Pink-Rose)
+Drinking Water (Blue-Cyan)
+Security Measures (Slate-Gray)
+College Newsletter (Yellow-Amber)
+Prayer Room (Emerald-Green)
+Day Care Centre (Rose-Pink)
+First Aid (Red-Rose)
+Sports (Violet-Purple)
+
+Card Design:
+
+Gradient hero with large icon
+Icon badge with matching gradient
+Description (4-line clamp)
+Bottom progress bar (fills on hover)
+3-column grid (desktop)
+
+
+11. Admissions Page (components/AdmissionsPage.tsx)
+Four Sections:
+Section 1: ADMISSION POLICY
+
+Circular dots pattern
+Eligible categories (Federal employees, ICT residents, Diplomats)
+Important note in blue alert box
+
+Section 2: BASIC ELIGIBILITY
+
+Diagonal lines pattern
+4 color-coded discipline cards:
+
+Pre-Medical: 65%
+Pre-Engineering: 65%
+General Science: 60%
+Humanities: 45%
+
+
+
+Section 3: HSSC Programme
+
+Two tables with data:
+
+Science combinations (7 codes: S-1 to S-7)
+Humanities combinations (8 codes: H-1 to H-8)
+
+
+Gradient table headers
+Important notes section
+
+Section 4: ADP Programme
+
+Credit structure cards (18+36+12=66)
+Large gradient total card
+Program structure highlights
+
+
+12. Contact Page (components/ContactPage.tsx)
+Three Sections:
+Section 1: Contact Info (Left)
+
+Address, Phone, Email with color-coded icons
+Office Hours
+Icon badges scale on hover
+
+Section 2: Contact Form (Right)
+
+5 fields: Name, Email, Phone, Subject, Message
+Icon-enhanced inputs
+Gradient submit button
+Dummy submission (alert)
+
+Section 3: Google Map (Full Width)
+
+Embedded iframe
+Coordinates: 33.542446780136096, 73.16064662306793
+"Get Directions" link
+
+Contact Details:
+
+Address: Near DHA Phase 2, Islamabad
+Phone: 051-4493301
+Email: imcghumak@hotmail.com
+
+
+13. Faculty Page (components/FacultyPage.tsx)
+IMPORTANT DATA CORRECTION (Use this updated data):
+typescriptconst facultyData: Department[] = [
+  { id: "principal", name: "Principal", faculty: [Dr. Humaira Jabeen] },
+  { id: "biology", name: "Dept. of Biology", faculty: [Ms. Faiza Siddiqui] },
+  { id: "chemistry", name: "Dept. of Chemistry", faculty: [Visiting] },
+  { id: "computer-science", name: "Dept. Of Computer Science", faculty: [2 Visiting] },
+  { id: "economics", name: "Dept. of Economics", faculty: [Ms. Qudsia Bano] },
+  { id: "english", name: "Dept. of English", faculty: [Ms. Fouzia Jamal, Ms. Nabila Iftikhar, 2 Visiting] },
+  { id: "health-physical-education", faculty: [Visiting] },
+  { id: "history", faculty: [Visiting] },
+  { id: "education", faculty: [Visiting] },
+  { id: "home-economics", faculty: [Ms. Sarah Adeel, Ms. Sadaf Chahal] },
+  { id: "islamic-studies", faculty: [2 Visiting] },
+  { id: "mathematics", faculty: [Ms. Maria Saeed, 1 Visiting] },
+  { id: "physics", faculty: [Ms. Saima Andleeb] },
+  { id: "pak-studies", faculty: [Ms. Shumaila Riaz] },
+  { id: "statistics", faculty: [Ms. Farah Ihtisham] },
+  { id: "psychology", faculty: [Ms. Abbasa Manzoor, 1 Visiting] },
+  { id: "urdu", faculty: [Ms. Shabana Hassan, 2 Visiting] },
+];
+Features:
+
+Shadcn Accordion
+Principal opens by default: defaultValue="principal"
+Reusable <FacultyCard> component
+Visiting faculty filtered out (not displayed)
+Avatar: /noAvatar.png
+Grid: 1-4 columns responsive
+Empty state for visiting-only departments
+
+FacultyCard Design:
+
+Gradient top border
+Avatar placeholder
+Name, Degree (Award icon), University (Building icon)
+Hover: lift & shadow
+
+
+🔧 Technical Specifications
+Required Dependencies
+json{
+  "next": "15.3.5",
+  "react": "^19",
+  "tailwindcss": "4.1.11",
+  "framer-motion": "latest",
+  "lucide-react": "latest",
+  "@radix-ui/react-accordion": "latest",
+  "embla-carousel-react": "latest",
+  "embla-carousel-autoplay": "latest"
+}
+Shadcn Components Installed
+bashnpx shadcn@latest add carousel
+npx shadcn@latest add accordion
+```
+
+### **File Structure**
+```
+src/
+├── components/
+│   ├── Navbar.tsx
+│   ├── HeroSection.tsx
+│   ├── StatisticsSection.tsx
+│   ├── PrincipalMessage.tsx
+│   ├── EventsSection.tsx
+│   ├── TestimonialsSection.tsx
+│   ├── FAQsSection.tsx
+│   ├── AboutPage.tsx
+│   ├── ProgramsPage.tsx
+│   ├── FacilitiesPage.tsx
+│   ├── AdmissionsPage.tsx
+│   ├── ContactPage.tsx
+│   └── FacultyPage.tsx
+├── app/
+│   ├── globals.css
+│   ├── layout.tsx
+│   ├── page.tsx (homepage)
+│   ├── about/page.tsx
+│   ├── programs/page.tsx
+│   ├── facilities/page.tsx
+│   ├── admissions/page.tsx
+│   ├── contact/page.tsx
+│   └── faculty/page.tsx
+└── public/
+    ├── logo.png (60×60px)
+    ├── building.png
+    ├── principal.png
+    ├── noAvatar.png
+    └── facilities/ (optional images)
+
+🎯 Key Design Patterns
+Responsive Breakpoints
+
+Mobile: < 640px (sm)
+Tablet: 640px - 1024px (md)
+Desktop: > 1024px (lg)
+
+Animation Pattern
+tsxconst sectionRef = useRef(null);
+const isInView = useInView(sectionRef, { once: true, margin: "-100px" });
+
+<motion.div
+  initial={{ opacity: 0, y: 30 }}
+  animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
+  transition={{ duration: 0.6 }}
+>
+Grid Patterns
+tsx// Subtle background
+opacity-[0.03] to opacity-[0.08]
+backgroundSize: "40px 40px"
+Color Gradients
+tsx// Primary gradient
+className="bg-gradient-to-r from-blue-900 to-pink-600"
+
+// Hover
+className="hover:from-blue-950 hover:to-pink-700"
+
+⚠️ Important Notes
+
+Apostrophe Escaping: Always use &apos; instead of ' in JSX text to avoid ESLint errors
+Next.js Links: Use <Link> from next/link for internal navigation (no page refresh)
+Images: Use <Image> from next/image for optimization
+No localStorage: Browser storage APIs not supported in Claude artifacts
+Navbar Transparency: Use variant="transparent" over hero sections
+Grid Opacity: Hero sections use opacity-[0.05], content sections use opacity-[0.03]
+Section Padding: Standard is py-12 md:py-14 for compact sections
+Hero Padding: pt-32 pb-12 md:pt-36 md:pb-16 to accommodate navbar
+
+
+🚀 Homepage Integration Example
+tsx// app/page.tsx
+import Navbar from '@/components/Navbar';
+import HeroSection from '@/components/HeroSection';
+import StatisticsSection from '@/components/StatisticsSection';
+import PrincipalMessage from '@/components/PrincipalMessage';
+import EventsSection from '@/components/EventsSection';
+import TestimonialsSection from '@/components/TestimonialsSection';
+import FAQsSection from '@/components/FAQsSection';
+
+export default function Home() {
+  return (
+    <>
+      <Navbar variant="transparent" />
+      <HeroSection />
+      <StatisticsSection />
+      <PrincipalMessage />
+      <EventsSection />
+      <TestimonialsSection />
+      <FAQsSection />
+    </>
+  );
+}
+
+🎨 Brand Assets Required
+
+Logo: 60×60px PNG
+Building image for Principal's Message
+Principal portrait
+Default avatar for faculty
+Optional: Facility photos
+
+
+This summary contains ALL settings, components, pages, design patterns, and technical specifications needed to continue the project seamlessly. All components are production-ready with consistent styling, animations, and accessibility features!
