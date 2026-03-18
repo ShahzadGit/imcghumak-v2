@@ -60,6 +60,83 @@ enum ApplicationStatus {
 }
 
 // ============================================
+// T200: AcademicType Enum
+// Distinguishes annual vs semester programs
+// ============================================
+enum AcademicType {
+  ANNUAL   // HSSC (year-based exams)
+  SEMESTER // ADP, BS (semester-based)
+}
+
+// ============================================
+// T201: EnrollmentStatus Enum
+// Tracks student enrollment lifecycle per session
+// ============================================
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  REPEATED
+  DROPPED
+  COMPLETED
+}
+
+// ============================================
+// T223: AdmissionWindowStatus Enum
+// Lifecycle states for admission windows
+// ============================================
+enum AdmissionWindowStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+// ============================================
+// T210: AssessmentType Enum
+// Types of academic assessments
+// ============================================
+enum AssessmentType {
+  EXAM
+  TEST
+  ASSIGNMENT
+  QUIZ
+  PROJECT
+}
+
+// ============================================
+// T211: RegistrationStatus Enum
+// Student course registration lifecycle
+// ============================================
+enum RegistrationStatus {
+  ACTIVE
+  DROPPED
+  COMPLETED
+}
+
+// ============================================
+// T212: AssignmentStatus Enum
+// Faculty course assignment lifecycle
+// ============================================
+enum AssignmentStatus {
+  ACTIVE
+  INACTIVE
+  TRANSFERRED
+}
+
+// ============================================
+// T213: Day Enum
+// Days of the week for timetable
+// ============================================
+enum Day {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+// ============================================
 // T006: User Model
 // Core user entity with Auth.js required fields
 // ============================================
@@ -84,6 +161,10 @@ model User {
   student Student?
   staff   Staff?
   parent  Parent?
+
+  // Admin/Staff action relations
+  admissionWindowsOpened AdmissionWindow[]
+  assessmentsCreated     Assessment[]
 
   @@index([role])
   @@index([isActive])
@@ -164,6 +245,10 @@ model Faculty {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Academic relations
+  assignedCourses  AssignedCourse[]
+  timetableEntries TimetableEntry[]
+
   @@index([department])
   @@map("faculty_profiles")
 }
@@ -173,17 +258,12 @@ model Faculty {
 // Full lifecycle entity for student progression
 // ============================================
 model Student {
-  id        String @id @default(cuid())
-  userId    String @unique @map("user_id")
+  id     String @id @default(cuid())
+  userId String @unique @map("user_id")
 
   // T117: Lifecycle status
-  status StudentStatus @default(APPLICANT)
-
-  // Existing fields
-  rollNumber String? @unique @map("roll_number")
-  class      String?
-  section    String?
-  parentId   String? @map("parent_id")
+  status   StudentStatus @default(APPLICANT)
+  parentId String?       @map("parent_id")
 
   // T118: Personal data fields
   dob            DateTime? @map("dob")
@@ -195,15 +275,11 @@ model Student {
   avatar         String?
   lastInstitute  String?   @map("last_institute")
 
-  // T119: Academic fields
+  // T119: Academic identity (permanent, not per-session)
   boardOrUniReg String? @unique @map("board_or_uni_reg")
-  classId       Int?    @map("class_id")
-  groupId       Int?    @map("group_id")
-  sectionId     Int?    @map("section_id")
-  session       String?
 
   // T120: Lifecycle date fields
-  admissionDate  DateTime? @map("admission_date")
+  admissionDate   DateTime? @map("admission_date")
   applicationDate DateTime? @map("application_date")
   graduationDate  DateTime? @map("graduation_date")
 
@@ -213,36 +289,41 @@ model Student {
 
   // Relations
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollments           StudentEnrollment[]
   admissionApplications AdmissionApplication[]
+  academicRecords       AcademicRecord[]
 
   // T121: Indexes
   @@index([parentId])
   @@index([status])
-  @@index([classId])
-  @@index([session])
   @@map("student_profiles")
 }
 
 // ============================================
 // T122-T124: AdmissionApplication Model
-// Tracks admission application history per student
+// Student applies to a specific admission window
+// preferenceOrder tracks 1st, 2nd, 3rd choice
 // ============================================
 model AdmissionApplication {
-  id              String            @id @default(cuid())
-  studentId       String            @map("student_id")
-  appliedClass    String?           @map("applied_class")
-  applicationDate DateTime          @default(now()) @map("application_date")
-  decisionDate    DateTime?         @map("decision_date")
-  status          ApplicationStatus @default(PENDING)
-  documents       String?           @db.Text
-  remarks         String?           @db.Text
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime          @updatedAt @map("updated_at")
+  id                String            @id @default(cuid())
+  studentId         String            @map("student_id")
+  admissionWindowId Int               @map("admission_window_id")
+  preferenceOrder   Int               @map("preference_order") // 1, 2, 3...
+  applicationDate   DateTime          @default(now()) @map("application_date")
+  decisionDate      DateTime?         @map("decision_date")
+  status            ApplicationStatus @default(PENDING)
+  documents         String?           @db.Text
+  remarks           String?           @db.Text
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student         Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  admissionWindow AdmissionWindow  @relation(fields: [admissionWindowId], references: [id], onDelete: Restrict)
 
-  @@index([studentId])
+  @@unique([studentId, admissionWindowId]) // one application per window per student
+  @@index([admissionWindowId])
   @@index([status])
+  @@index([applicationDate])
   @@map("admission_applications")
 }
 
@@ -297,8 +378,530 @@ model PasswordResetToken {
   expires   DateTime
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@unique([email, token])
   @@index([email])
   @@index([expires])
   @@map("password_reset_tokens")
+}
+
+// ============================================
+// ADMISSION MANAGEMENT
+// ============================================
+
+// ============================================
+// T224: AdmissionWindow Model
+// Admin/Staff opens admissions for a specific program + discipline + session
+// Controls when students can apply, seat limits, and application caps
+// ============================================
+model AdmissionWindow {
+  id                        Int                    @id @default(autoincrement())
+  programId                 Int                    @map("program_id")
+  disciplineId              Int                    @map("discipline_id")
+  sessionId                 Int                    @map("session_id")
+  openedById                String                 @map("opened_by_id") // Admin/Staff who created
+  maxSeats                  Int?                   @map("max_seats")
+  maxApplicationsPerStudent Int                    @default(3) @map("max_applications_per_student")
+  startDate                 DateTime               @map("start_date")
+  endDate                   DateTime               @map("end_date")
+  status                    AdmissionWindowStatus  @default(DRAFT)
+  createdAt                 DateTime               @default(now()) @map("created_at")
+  updatedAt                 DateTime               @updatedAt @map("updated_at")
+
+  program    Program         @relation(fields: [programId], references: [id], onDelete: Restrict)
+  discipline Discipline      @relation(fields: [disciplineId], references: [id], onDelete: Restrict)
+  session    AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  openedBy   User            @relation(fields: [openedById], references: [id], onDelete: Restrict)
+
+  applications AdmissionApplication[]
+
+  @@unique([programId, disciplineId, sessionId]) // one window per combo
+  @@index([programId])
+  @@index([disciplineId])
+  @@index([sessionId])
+  @@index([openedById])
+  @@index([status])
+  @@map("admission_windows")
+}
+
+// ============================================
+// ACADEMIC STRUCTURE
+// Program → ProgramLevel → Discipline → Section → Enrollment
+// ============================================
+
+// ============================================
+// T202: Program Model
+// Top-level degree programs: HSSC, ADP, BS
+// ============================================
+model Program {
+  id            Int          @id @default(autoincrement())
+  name          String       @unique // "HSSC", "ADP", "BS"
+  code          String       @unique // "HSSC", "ADP", "BS"
+  academicType  AcademicType @map("academic_type")
+  durationYears Int          @map("duration_years") // 2, 2, 4
+  totalLevels   Int          @map("total_levels")   // 2, 4, 8
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  levels           ProgramLevel[]
+  disciplines      ProgramDiscipline[]
+  courses          Course[]
+  admissionWindows AdmissionWindow[]
+  events           Event[]
+  announcements    Announcement[]
+
+  @@map("programs")
+}
+
+// ============================================
+// T203: ProgramLevel Model
+// Year/semester within a program (HSSC-I, BS-III, etc.)
+// ============================================
+model ProgramLevel {
+  id          Int      @id @default(autoincrement())
+  programId   Int      @map("program_id")
+  levelNumber Int      @map("level_number") // 1, 2, 3...
+  label       String   // "I", "II", "III", "IV"...
+  isRepeater  Boolean  @default(false) @map("is_repeater")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  program          Program            @relation(fields: [programId], references: [id], onDelete: Cascade)
+  sections         Section[]
+  courses          Course[]
+  enrollments      StudentEnrollment[]
+  assignedCourses  AssignedCourse[]
+  timetableEntries TimetableEntry[]
+  assessments      Assessment[]
+  events           Event[]
+  announcements    Announcement[]
+
+  @@unique([programId, levelNumber, isRepeater])
+  @@index([programId])
+  @@map("program_levels")
+}
+
+// ============================================
+// T204: Discipline Model
+// Subject groups: ICS, Pre-Med, CS, Urdu, Psychology, etc.
+// ============================================
+model Discipline {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique // "ICS", "Pre-Medical", "Computer Science"
+  code      String   @unique // "ICS", "PREMED", "CS"
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  programs         ProgramDiscipline[]
+  sections         Section[]
+  courses          Course[]
+  enrollments      StudentEnrollment[]
+  admissionWindows AdmissionWindow[]
+
+  @@map("disciplines")
+}
+
+// ============================================
+// T205: ProgramDiscipline Model
+// Join table: which disciplines are offered under which program
+// e.g., ICS → HSSC, CS → ADP, CS → BS
+// ============================================
+model ProgramDiscipline {
+  id           Int      @id @default(autoincrement())
+  programId    Int      @map("program_id")
+  disciplineId Int      @map("discipline_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  program    Program    @relation(fields: [programId], references: [id], onDelete: Cascade)
+  discipline Discipline @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+
+  @@unique([programId, disciplineId])
+  @@index([disciplineId])
+  @@map("program_disciplines")
+}
+
+// ============================================
+// T206: Section Model
+// Sections within a specific program-level + discipline
+// e.g., HSSC-I + ICS + Section A
+// ============================================
+model Section {
+  id             Int      @id @default(autoincrement())
+  programLevelId Int      @map("program_level_id")
+  disciplineId   Int      @map("discipline_id")
+  name           String   // "A", "B", "C"
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  programLevel     ProgramLevel      @relation(fields: [programLevelId], references: [id], onDelete: Cascade)
+  discipline       Discipline        @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+  enrollments      StudentEnrollment[]
+  assignedCourses  AssignedCourse[]
+  timetableEntries TimetableEntry[]
+  assessments      Assessment[]
+
+  @@unique([programLevelId, disciplineId, name])
+  @@index([programLevelId])
+  @@index([disciplineId])
+  @@map("sections")
+}
+
+// ============================================
+// T207: AcademicSession Model
+// Replaces plain string session field
+// e.g., "2024-2025", "Fall-2024", "Spring-2025"
+// ============================================
+model AcademicSession {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique // "2024-2025", "Fall-2024"
+  startDate DateTime @map("start_date")
+  endDate   DateTime @map("end_date")
+  isActive  Boolean  @default(false) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  enrollments      StudentEnrollment[]
+  assignedCourses  AssignedCourse[]
+  admissionWindows AdmissionWindow[]
+  assessments      Assessment[]
+  timetableEntries TimetableEntry[]
+
+  @@index([isActive])
+  @@map("academic_sessions")
+}
+
+// ============================================
+// T208: StudentEnrollment Model
+// Links student to academic placement per session
+// Full history: one row per student per session
+// ============================================
+model StudentEnrollment {
+  id             String           @id @default(cuid())
+  studentId      String           @map("student_id")
+  programLevelId Int              @map("program_level_id")
+  disciplineId   Int              @map("discipline_id")
+  sectionId      Int?             @map("section_id")
+  sessionId      Int              @map("session_id")
+  rollNumber     String?          @map("roll_number")
+  status         EnrollmentStatus @default(ACTIVE)
+  enrolledAt     DateTime         @default(now()) @map("enrolled_at")
+  completedAt    DateTime?        @map("completed_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  student      Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
+  discipline   Discipline      @relation(fields: [disciplineId], references: [id], onDelete: Restrict)
+  section      Section?        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  // Academic activity relations
+  registeredCourses RegisteredCourse[]
+  monthlyAttendance MonthlyAttendance[]
+  results           Result[]
+
+  @@unique([studentId, sessionId])
+  @@unique([rollNumber, sessionId])
+  @@index([programLevelId])
+  @@index([disciplineId])
+  @@index([sessionId])
+  @@index([status])
+  @@map("student_enrollments")
+}
+
+// ============================================
+// T209: Course Model
+// Courses tied to program level, optionally discipline-specific
+// ============================================
+model Course {
+  id             Int      @id @default(autoincrement())
+  name           String   // "English-I", "Physics", "Data Structures"
+  code           String   @unique // "ENG101", "PHY201"
+  programId      Int      @map("program_id")
+  programLevelId Int      @map("program_level_id")
+  disciplineId   Int?     @map("discipline_id") // null = compulsory across all disciplines
+  creditHours    Int?     @map("credit_hours")
+  isCompulsory   Boolean  @default(false) @map("is_compulsory")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  program      Program       @relation(fields: [programId], references: [id], onDelete: Restrict)
+  programLevel ProgramLevel  @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
+  discipline   Discipline?   @relation(fields: [disciplineId], references: [id], onDelete: Restrict)
+
+  // Academic activity relations
+  registeredCourses RegisteredCourse[]
+  assignedCourses   AssignedCourse[]
+  assessments       Assessment[]
+  timetableEntries  TimetableEntry[]
+
+  @@index([programId])
+  @@index([programLevelId])
+  @@index([disciplineId])
+  @@index([isActive])
+  @@map("courses")
+}
+
+// ============================================
+// ACADEMIC RECORDS & COURSE REGISTRATION
+// ============================================
+
+// ============================================
+// T214: AcademicRecord Model
+// Previous education history (board results, marks)
+// Used during admission to verify qualifications
+// ============================================
+model AcademicRecord {
+  id            Int      @id @default(autoincrement())
+  studentId     String   @map("student_id")
+  degreeName    String?  @map("degree_name")  // "Matric", "HSSC", "ADP"
+  boardName     String?  @map("board_name")   // "FBISE", "BISE Rawalpindi"
+  passingYear   Int?     @map("passing_year")
+  boardRollNo   String?  @map("board_roll_no")
+  totalMarks    Int?     @map("total_marks")
+  marksObtained Int?     @map("marks_obtained")
+  grade         String?  // "A+", "A", "B"
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("academic_records")
+}
+
+// ============================================
+// T215: RegisteredCourse Model
+// Student course registration per enrollment (semester/year)
+// Tracks which courses a student is taking in a given enrollment
+// ============================================
+model RegisteredCourse {
+  id           Int                @id @default(autoincrement())
+  enrollmentId String             @map("enrollment_id")
+  courseId      Int                @map("course_id")
+  status       RegistrationStatus @default(ACTIVE)
+  registeredAt DateTime           @default(now()) @map("registered_at")
+  droppedAt    DateTime?          @map("dropped_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  enrollment StudentEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  course     Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, courseId])
+  @@index([courseId])
+  @@index([status])
+  @@map("registered_courses")
+}
+
+// ============================================
+// TEACHING & SCHEDULING
+// ============================================
+
+// ============================================
+// T216: AssignedCourse Model
+// Faculty-to-course-section assignment per session
+// Tracks who teaches what, where, and when
+// ============================================
+model AssignedCourse {
+  id             Int              @id @default(autoincrement())
+  facultyId      String           @map("faculty_id")
+  courseId        Int              @map("course_id")
+  programLevelId Int              @map("program_level_id")
+  sectionId      Int              @map("section_id")
+  sessionId      Int              @map("session_id")
+  status         AssignmentStatus @default(ACTIVE)
+  assignedAt     DateTime         @default(now()) @map("assigned_at")
+  unassignedAt   DateTime?        @map("unassigned_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  faculty      Faculty         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
+  section      Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  monthlyAttendance MonthlyAttendance[]
+
+  @@unique([facultyId, courseId, sectionId, sessionId])
+  @@index([courseId])
+  @@index([programLevelId])
+  @@index([sectionId])
+  @@index([sessionId])
+  @@index([status])
+  @@map("assigned_courses")
+}
+
+// ============================================
+// T217: TimetableEntry Model
+// Weekly schedule entries for course sessions
+// ============================================
+model TimetableEntry {
+  id             Int      @id @default(autoincrement())
+  facultyId      String   @map("faculty_id")
+  courseId        Int      @map("course_id")
+  programLevelId Int      @map("program_level_id")
+  sectionId      Int      @map("section_id")
+  sessionId      Int      @map("session_id")
+  day            Day
+  startTime      String   @map("start_time") // "08:00", "09:30"
+  endTime        String   @map("end_time")    // "09:00", "11:00"
+  roomNo         String?  @map("room_no")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  faculty      Faculty         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
+  section      Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@index([facultyId])
+  @@index([courseId])
+  @@index([programLevelId])
+  @@index([sectionId])
+  @@index([sessionId])
+  @@index([day])
+  @@map("timetable_entries")
+}
+
+// ============================================
+// ATTENDANCE & ASSESSMENTS
+// ============================================
+
+// ============================================
+// T218: MonthlyAttendance Model
+// Aggregated monthly attendance per student per assigned course
+// Faculty marks attendance via their AssignedCourse
+// ============================================
+model MonthlyAttendance {
+  id               Int      @id @default(autoincrement())
+  enrollmentId     String   @map("enrollment_id")
+  assignedCourseId Int      @map("assigned_course_id")
+  month            Int      // 1-12
+  year             Int      // 2024, 2025
+  totalLectures    Int?     @map("total_lectures")
+  attendedLectures Int?     @map("attended_lectures")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  enrollment     StudentEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  assignedCourse AssignedCourse    @relation(fields: [assignedCourseId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, assignedCourseId, month, year])
+  @@index([enrollmentId])
+  @@index([assignedCourseId])
+  @@map("monthly_attendance")
+}
+
+// ============================================
+// T219: Assessment Model
+// Created by Admin/Staff, scoped to course + level + section + session
+// maxMarks and passMarks defined once here (same for all students)
+// ============================================
+model Assessment {
+  id             Int            @id @default(autoincrement())
+  title          String
+  type           AssessmentType
+  courseId        Int            @map("course_id")
+  programLevelId Int            @map("program_level_id")
+  sectionId      Int?           @map("section_id") // null = all sections in this level
+  sessionId      Int            @map("session_id")
+  createdById    String         @map("created_by_id") // Admin/Staff who created
+  maxMarks       Int            @map("max_marks")
+  passMarks      Int?           @map("pass_marks")
+  startDate      DateTime?      @map("start_date")
+  endDate        DateTime?      @map("end_date")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
+  section      Section?        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy    User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  results      Result[]
+
+  @@index([courseId, sessionId]) // composite: assessments for a course in a session
+  @@index([programLevelId])
+  @@index([sectionId])
+  @@index([createdById])
+  @@index([type])
+  @@map("assessments")
+}
+
+// ============================================
+// T220: Result Model
+// Per-student marks for an assessment
+// Faculty enters marksObtained; maxMarks/passMarks/course come from Assessment
+// ============================================
+model Result {
+  id            Int      @id @default(autoincrement())
+  assessmentId  Int      @map("assessment_id")
+  enrollmentId  String   @map("enrollment_id")
+  marksObtained Int?     @map("marks_obtained")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  assessment Assessment        @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  enrollment StudentEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, assessmentId]) // one result per student per assessment
+  @@index([assessmentId])
+  @@map("results")
+}
+
+// ============================================
+// EVENTS & ANNOUNCEMENTS
+// ============================================
+
+// ============================================
+// T221: Event Model
+// College events scoped to program/level or college-wide
+// ============================================
+model Event {
+  id             Int      @id @default(autoincrement())
+  title          String
+  description    String   @db.Text
+  startTime      DateTime @map("start_time")
+  endTime        DateTime @map("end_time")
+  programId      Int?     @map("program_id")      // null = college-wide
+  programLevelId Int?     @map("program_level_id") // null = all levels
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  program      Program?      @relation(fields: [programId], references: [id], onDelete: SetNull)
+  programLevel ProgramLevel? @relation(fields: [programLevelId], references: [id], onDelete: SetNull)
+
+  @@index([programId])
+  @@index([programLevelId])
+  @@index([startTime])
+  @@map("events")
+}
+
+// ============================================
+// T222: Announcement Model
+// Announcements scoped to program/level or college-wide
+// ============================================
+model Announcement {
+  id             Int      @id @default(autoincrement())
+  title          String
+  description    String   @db.Text
+  date           DateTime
+  programId      Int?     @map("program_id")      // null = college-wide
+  programLevelId Int?     @map("program_level_id") // null = all levels
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  program      Program?      @relation(fields: [programId], references: [id], onDelete: SetNull)
+  programLevel ProgramLevel? @relation(fields: [programLevelId], references: [id], onDelete: SetNull)
+
+  @@index([programId])
+  @@index([programLevelId])
+  @@index([date])
+  @@map("announcements")
 }
