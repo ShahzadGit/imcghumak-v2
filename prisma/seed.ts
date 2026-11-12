@@ -188,48 +188,10 @@ async function main() {
       include: { student: true },
     });
 
-    if (applicantUser?.student) {
-      const existingApps = await prisma.admissionApplication.count({
-        where: { studentId: applicantUser.student.id },
-      });
-
-      if (existingApps === 0) {
-        await prisma.admissionApplication.create({
-          data: {
-            studentId: applicantUser.student.id,
-            appliedClass: "9",
-            applicationDate: new Date("2026-01-10"),
-            status: "PENDING",
-            remarks: "Application submitted online",
-          },
-        });
-        console.log("  ✓ Admission application created for APPLICANT student (PENDING)");
-      } else {
-        console.log("  ✓ Admission applications already exist for APPLICANT student");
-      }
-    }
-
-    if (rejectedUser?.student) {
-      const existingApps = await prisma.admissionApplication.count({
-        where: { studentId: rejectedUser.student.id },
-      });
-
-      if (existingApps === 0) {
-        await prisma.admissionApplication.create({
-          data: {
-            studentId: rejectedUser.student.id,
-            appliedClass: "11",
-            applicationDate: new Date("2026-01-15"),
-            decisionDate: new Date("2026-02-10"),
-            status: "REJECTED",
-            remarks: "Seats filled for the requested class",
-          },
-        });
-        console.log("  ✓ Admission application created for REJECTED student (REJECTED)");
-      } else {
-        console.log("  ✓ Admission applications already exist for REJECTED student");
-      }
-    }
+    // TODO: Phase 5 — AdmissionApplication requires admissionWindowId (FK to AdmissionWindow).
+    // Seed admission applications after Phase 5 (US2 — Admin Opens Admission Window) is implemented.
+    // The "applied class" info is derived via AdmissionWindow → Program → ProgramLevel relation.
+    console.log("  ⏭ Admission applications skipped (requires AdmissionWindow — Phase 5)");
   }
 
   console.log("\n✅ Database seed completed successfully!");

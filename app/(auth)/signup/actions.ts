@@ -48,8 +48,7 @@ export async function registerUser(
     // Hash password
     const hashedPassword = await hashPassword(password);
 
-    // T127: Create user + Student record in a transaction
-    // Self-registered students start as APPLICANT with applicationDate set
+    // Normal registration flow: Create user + Student record in a transaction
     const user = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
@@ -63,9 +62,9 @@ export async function registerUser(
 
       await tx.student.create({
         data: {
-          userId: newUser.id,
+          user: { connect: { id: newUser.id } },
+          fullName: name,
           status: "APPLICANT",
-          applicationDate: new Date(),
         },
       });
 

@@ -38,6 +38,8 @@ Build a complete online admission management system allowing Admin/Staff to mana
 
 **Gate result**: ALL PASS — proceed to Phase 0.
 
+**Phase J re-check (2026-03-28)**: ALL PASS — no new dependencies, no schema changes, no stack deviations. Phase J enhances existing Phase F code using the same patterns (Server Actions, Prisma queries, shadcn components). Constitution compliance maintained.
+
 ## Project Structure
 
 ### Documentation (this feature)
@@ -318,3 +320,207 @@ No constitution violations detected. All design decisions use the official stack
 **Rationale**: Matches spec requirement (FR-010A). Independent saves reduce data loss risk and allow progressive completion.
 
 📋 **Architectural decision detected**: Server Actions vs API Routes for admission management + Single migration strategy for 17 schema changes. Document reasoning and tradeoffs? Run `/sp.adr "server-actions-and-migration-strategy"`
+
+---
+
+## Phase J — Admin Application Processing Extensions (Phase 7 Enhancement)
+
+**Date added**: 2026-03-28
+**Spec sessions**: Clarifications 2026-03-27 (5 Q&A), 2026-03-28 (5 Q&A), 2026-03-28 validation
+**Dependency**: Phase F (fully implemented) — this phase enhances existing Phase F code
+**No schema changes required** — all enhancements are query-level and UI-level
+
+### Summary
+
+Extends the existing Admin Application Management (US5/US6) with grouped applicant views, preference-aware bulk operations, merit-based sorting, and "Superseded" choice handling. No new database models or fields — all changes are in server actions, components, and query logic.
+
+### J.1 — Grouped Applicant View (Query-Level)
+
+**What changes**: The admin application list currently shows one row per `AdmissionApplication`. It must now show **one row per student** (grouped by `studentId` + session) with nested choice details.
+
+**Files to modify**:
+- `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` — `listApplications()` must GROUP BY studentId+sessionId, aggregate choices as nested array
+- `components/dashboard/admin/admissions/ApplicationList.tsx` — render grouped rows with expandable nested choices
+- `lib/validations/admin-applications.ts` — no schema changes needed
+
+**Query approach**:
+```
+1. Query distinct students with applications in the filtered scope
+2. For each student, include all their AdmissionApplication records (with window → program/discipline)
+3. Derive student-level status: APPROVED > PENDING (non-superseded) > REJECTED
+4. Sort by merit percentage (best AcademicRecord marksObtained/totalMarks)
+5. Paginate on distinct students (not individual applications): page size = 25 students per page
+```
+
+**Pagination**: Page size changes from 50 (per-application rows) to **25** (per-student grouped rows). Each student row is expandable to show up to 3 nested choices, so 25 rows balances density with readability. Pagination uses `skip/take` on distinct studentIds, then fetches all applications for those students.
+
+**Derived student-level status rules**:
+- If ANY choice is APPROVED → row shows "Approved"
+- Else if ANY choice is PENDING (and student has no approved choice in session) → "Pending"
+- Else if ALL choices are REJECTED → "Rejected"
+
+**UI changes to ApplicationList.tsx**:
+- Each row shows: Student Name, CNIC, Program, Choices summary (e.g., "ICS (1st), Pre-Med (2nd)"), Derived Status, Marks %, Source
+- Expandable row shows individual choice details (discipline, preference, individual status)
+- Checkbox selects the student's relevant application (for bulk ops)
+
+### J.2 — Dashboard Counts Reflect Unique Students
+
+**What changes**: `getDashboardStats()` currently counts individual applications. Must count unique students.
+
+**Files to modify**:
+- `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` — `getDashboardStats()` must use `DISTINCT studentId` for counts
+- `components/dashboard/admin/admissions/ApplicationDashboard.tsx` — label changes ("Total Applicants" not "Total Applications")
+
+**Count logic**:
+- Total Applicants = COUNT(DISTINCT studentId) in scope
+- Pending = COUNT(DISTINCT studentId) where student has at least one PENDING choice and no APPROVED choice in session
+- Approved = COUNT(DISTINCT studentId) where student has at least one APPROVED choice
+- Rejected = COUNT(DISTINCT studentId) where ALL choices are REJECTED
+
+### J.3 — Merit-Based Sorting
+
+**What changes**: Current sort uses `applicationDate` (default) or in-memory marks sort. Must sort by merit percentage from best AcademicRecord.
+
+**Files to modify**:
+- `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` — `listApplications()` sort logic
+
+**Merit formula**: `MAX(marksObtained / totalMarks)` across all student's AcademicRecords. This is the canonical sorting metric for admin list, bulk operations, and merit list.
+
+**Implementation**:
+- Join AcademicRecord, compute percentage, use as primary sort (descending)
+- Tie-breaking: applicationDate (earlier first, per FR-038)
+- Precompute in the grouped query to avoid N+1
+
+### J.4 — Preference-Aware Bulk Operations
+
+**What changes**: Current bulk approve/reject accepts arbitrary selected IDs. Must now enforce preference-aware auto-selection rules.
+
+**Files to modify**:
+- `components/dashboard/admin/admissions/BulkActions.tsx` — auto-selection logic, updated confirmation dialogs
+- `components/dashboard/admin/admissions/ApplicationList.tsx` — window selector triggers button enable/disable
+- `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` — `bulkApprove()` and `bulkReject()` enhanced
+
+**Bulk Approve rules (FR-033A)**:
+1. Requires a specific window selected (buttons disabled without selection, tooltip: "Select a specific window to enable")
+2. Default status filter = PENDING
+3. Auto-select only applications with `preferenceOrder = 1` for the selected window
+4. Applications with preferenceOrder 2 or 3 are deselected (unchecked)
+5. Confirmation dialog: "N applications with 1st-choice preference will be approved. M applicants with 2nd/3rd choice preference are excluded and must be handled individually. Proceed?"
+6. On confirm: all selected → APPROVED in single transaction
+
+**Bulk Reject rules (FR-033B)**:
+1. Same window selection requirement
+2. Auto-select `preferenceOrder = 1` applications
+3. If a student's 1st choice is already REJECTED (in another window), their 2nd choice for this window is selected instead
+4. Single shared remark entered in dialog, applied to all
+5. On confirm: all selected → REJECTED in single transaction
+
+**Concurrent operation handling (new)**:
+- Both bulk actions check each application's current status at execution time
+- Skip applications already processed since page load
+- Report: "N processed, M skipped (already processed by another admin)"
+
+### J.5 — Superseded Choice Hiding
+
+**What changes**: When a student has an APPROVED choice, their other PENDING choices must be hidden from the admin pending list.
+
+**Files to modify**:
+- `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` — `listApplications()` filter logic
+- `components/dashboard/admin/admissions/ApplicationDetail.tsx` — "All Applications by Student" card
+
+**Query filter logic**:
+- When listing PENDING applications for a window: EXCLUDE applications where the same student has ANY APPROVED application in the same session
+- This is a subquery/NOT EXISTS filter: `WHERE NOT EXISTS (SELECT 1 FROM AdmissionApplication WHERE studentId = a.studentId AND status = 'APPROVED' AND window.sessionId = target_sessionId)`
+
+**DB status**: Stays PENDING (no write). "Superseded" is derived at query time. Fully reversible — if Admin reverses an approval, the student's other choices automatically reappear in the pending list.
+
+### J.6 — Application Detail Card Redesign
+
+**What changes**: The "All Applications by Student" card (currently at bottom of detail view) must move to the top with radio buttons for choice selection and Approve/Reject buttons.
+
+**Files to modify**:
+- `components/dashboard/admin/admissions/ApplicationDetail.tsx` — restructure card order, add radio buttons + action buttons
+
+**New card layout**:
+```
+┌──────────────────────────────────────────────┐
+│ All Applications by Student                   │
+│                                               │
+│ ○ ICS (1st choice) — PENDING                 │
+│ ● Pre-Med (2nd choice) — PENDING  [selected] │
+│ ○ Humanities (3rd choice) — REJECTED          │
+│                                               │
+│ [Approve]  [Reject]                           │
+│                                               │
+│ If any choice APPROVED:                       │
+│   ✓ ICS (1st choice) — APPROVED ★            │
+│   ○ Pre-Med (2nd choice) — Superseded         │
+│   ○ Humanities (3rd choice) — Superseded      │
+└──────────────────────────────────────────────┘
+```
+
+- Radio buttons select which choice to act on
+- Approve/Reject buttons act on the selected choice
+- Approved choice highlighted; others show "Superseded" label
+- Same approve/reject dialogs (remarks, confirmation) as current
+
+### J.7 — Student Portal: Rejection Remarks & Superseded Labels
+
+**What changes**: Student dashboard must show rejection remarks and "Superseded" labels on their application list.
+
+**Files to modify**:
+- `components/dashboard/student/admissions/MyApplicationsList.tsx` (or equivalent)
+- `app/(dashboard)/dashboard/student/admissions/` actions (if not already returning remarks)
+
+**Display rules**:
+- Approved choice: highlighted with "Approved" badge + decision date + "Please visit the administration office for enrollment"
+- Rejected choice: "Rejected" badge + decision date + rejection remarks text
+- Superseded choice (PENDING in DB but student has another APPROVED): "Superseded" label, muted styling
+- All choices always visible (none hidden from student)
+
+### Implementation Order
+
+```
+J.1 (Grouped View)
+  └─→ J.2 (Dashboard Counts)      ← depends on J.1 grouping query
+  └─→ J.3 (Merit Sorting)         ← depends on J.1 query structure
+        └─→ J.4 (Bulk Ops)        ← depends on J.3 sort + J.5 filter
+J.5 (Superseded Hiding)           ← independent query filter, can parallel J.1
+  └─→ J.6 (Detail Card)           ← depends on J.5 derived labels
+        └─→ J.7 (Student Portal)  ← depends on J.5 + J.6 patterns
+```
+
+**Recommended execution order**: J.1 → J.5 → J.2 → J.3 → J.6 → J.4 → J.7
+
+### Files Impact Summary
+
+| File | Change Type | Sub-phases |
+|------|-------------|------------|
+| `actions.ts` (admin applications) | Major refactor — grouped queries, merit sort, superseded filter, bulk logic | J.1, J.2, J.3, J.4, J.5 |
+| `ApplicationList.tsx` | Major refactor — grouped rows, expandable, window-gated bulk buttons | J.1, J.4 |
+| `ApplicationDashboard.tsx` | Minor — label changes, distinct count logic | J.2 |
+| `ApplicationDetail.tsx` | Moderate — card reorder, radio buttons, superseded labels | J.6 |
+| `BulkActions.tsx` | Moderate — auto-selection, preference-aware logic, concurrent skip | J.4 |
+| `MyApplicationsList.tsx` (student) | Minor — rejection remarks display, superseded label | J.7 |
+| `admin-applications.ts` (validations) | Minor — no new schemas needed, existing schemas sufficient | — |
+
+### Architectural Decisions (Extension)
+
+#### AD-6: Query-Level Grouping Over Schema Change
+
+**Decision**: Student application grouping is done at the Prisma query level (GROUP BY studentId + sessionId), not via a new `ApplicationGroup` database entity.
+**Rationale**: Avoids schema migration. The grouping is purely a presentation concern. At ~2000 students, the query overhead is negligible. Keeps the data model clean and the change fully reversible.
+**Alternative rejected**: New `ApplicationGroup` entity — would require migration, FK changes, and data backfill for existing applications.
+
+#### AD-7: Superseded as Derived Label, Not Stored Status
+
+**Decision**: "Superseded" is computed at query time (check if student has APPROVED application in same session). No new enum value or DB write.
+**Rationale**: Keeps the logic fully reversible — if Admin reverses an approval, superseded choices automatically return to the pending list without rollback writes. Avoids adding complexity to the ApplicationStatus enum.
+**Alternative rejected**: New `SUPERSEDED` enum value — would require migration, rollback handling on approval reversal, and distinction from admin-rejected.
+
+#### AD-8: Merit Percentage as Canonical Sort Metric
+
+**Decision**: All merit-based sorting uses `MAX(marksObtained / totalMarks)` across the student's AcademicRecords. This single formula is used in admin list sorting, bulk operation ordering, and merit list generation.
+**Rationale**: Consistent, unambiguous, and matches common Pakistani college admission practice. Avoids confusion about "which degree" or "most recent" record.
+**Alternative rejected**: Specific degree matching (admin picks which degree level) — adds complexity with minimal value at this institution's scale.

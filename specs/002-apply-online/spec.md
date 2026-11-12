@@ -115,30 +115,33 @@ A Student applies to an open admission window by selecting the window, specifyin
 6. **Given** a Student with no AcademicRecords, **When** they try to submit an application, **Then** the system requires them to add at least one academic record (previous education) before submission.
 7. **Given** a valid application form with valid elective selection, **When** the Student submits, **Then** an AdmissionApplication is created with status PENDING, applicationDate = now, selected courses are saved via ApplicationCourseSelection, and the student sees a confirmation with application reference ID and course list.
 8. **Given** a submitted application, **When** the Student returns to their dashboard, **Then** they see their application(s) under "My Applications" with status, preference order, applied program/discipline, selected courses, and submission date.
-9. **Given** a Student, **When** they try to apply to the same window twice, **Then** the system rejects with "You have already applied to this admission window."
+9. **Given** a Student who has already applied to an admission window, **When** they try to apply again to the same window with a **different** set of elective courses, **Then** the system allows the new application (consuming the next available preference order slot). **However**, if the Student selects the **exact same** elective combination as an existing application for that window, **Then** the system rejects with "Already applied for this Combination."
+9a. **Given** a Student who has used all available preference slots (maxApplicationsPerStudent, default 3) for a program+session, **When** they try to apply to any window in that program+session, **Then** the system rejects with "Maximum applications (3) reached for this program."
+9b. **Given** a Student viewing an open admission window card they have already applied to, **Then** the card shows a summary of their existing application(s) including selected electives for each, and an "Apply Again with Different Electives" button if preference slots remain.
 10. **Given** a submitted application, **When** the Student tries to edit or withdraw it, **Then** the system does NOT allow changes — application is locked after submission. Message: "Applications cannot be modified after submission. Contact administration for assistance."
 
 ---
 
 ### User Story 5 — Admin/Staff Views & Tracks Applications (Priority: P1)
 
-Admin/Staff can view a dashboard of admission application statistics and a filterable list of all applications. The dashboard shows aggregated stats per Program → Discipline → CourseCombination (the unique set of elective courses selected). Admin can drill down from stats to filtered application lists.
+Admin/Staff can view a dashboard of admission application statistics and a filterable list of all applications. The dashboard shows aggregated stats per Program → Discipline → CourseCombination (the unique set of elective courses selected). Admin can drill down from stats to filtered application lists. The application list groups a student's multiple discipline choices (up to 3 per program session) into a single row, with nested choice details — counts (total, pending) reflect unique applicants, not individual choice rows.
 
 **Why this priority**: Admin must be able to see and manage the applications that students have submitted, understand demand patterns per elective combination, and plan accordingly.
 
-**Independent Test**: Can be tested by creating multiple applications with different elective combinations and logging in as Admin to verify dashboard stats and filtering.
+**Independent Test**: Can be tested by creating multiple applications with different elective combinations and logging in as Admin to verify dashboard stats, grouped list view, and filtering.
 
 **Acceptance Scenarios**:
 
-1. **Given** an Admin on the Online Admission Applications dashboard, **When** they view the overview, **Then** they see aggregated stats: total applications, pending, approved, rejected — broken down by Program → Discipline → CourseCombination (unique elective set).
+1. **Given** an Admin on the Online Admission Applications dashboard, **When** they view the overview, **Then** they see aggregated stats: total applicants (unique students), pending, approved, rejected — broken down by Program → Discipline → CourseCombination (unique elective set). Counts reflect unique students, not individual application rows.
 2. **Given** an Admin viewing the dashboard, **When** they drill down into a specific Program → Discipline, **Then** they see a breakdown of applications grouped by CourseCombination (e.g., "Economics + Statistics": 15 apps, "Psychology + Sociology": 22 apps) with status counts per group.
 3. **Given** an Admin on the applications list page, **When** they filter by Program → Discipline → CourseCombination, **Then** only applications matching that specific elective combination are shown.
-4. **Given** an Admin, **When** they filter by admission window (Program + Discipline + Session), **Then** only applications for that window are shown.
+4. **Given** an Admin, **When** they filter by admission window (Program + Discipline + Session), **Then** the list shows one row per student (grouped by studentId + sessionId) with their choices nested. The underlying data remains separate `AdmissionApplication` rows — grouping is query-level only (no schema change).
 5. **Given** an Admin, **When** they filter by status (PENDING/APPROVED/REJECTED), **Then** the list updates accordingly.
-6. **Given** an Admin viewing applications for a specific window, **When** they see the summary bar, **Then** it shows: Total Applications, Pending, Approved, Rejected, Available Seats (maxSeats - approved count).
-7. **Given** an Admin, **When** they search by student name or CNIC, **Then** matching applications are shown across all windows.
-8. **Given** an Admin, **When** they sort applications by marks obtained (from AcademicRecord), **Then** applications are ordered by merit (highest marks first).
-9. **Given** an Admin, **When** they click on an individual application, **Then** they see full detail: student profile, all academic records, all applications by this student (across windows), preference order, selected courses (compulsory + electives), documents, and status history (chronological list of all status changes with timestamps, who made the change, and remarks — sourced from ApplicationStatusHistory).
+6. **Given** an Admin viewing applications for a specific window, **When** they see the summary bar, **Then** it shows: Total Applicants (unique students), Pending, Approved, Rejected, Available Seats (maxSeats - approved count).
+7. **Given** an Admin, **When** they search by student name or CNIC, **Then** matching applicants are shown across all windows as grouped rows.
+8. **Given** an Admin viewing a specific window's applications, **When** they sort by marks obtained (from AcademicRecord), **Then** applicants are ordered by merit (highest marks first) within the window.
+9. **Given** an Admin, **When** they click on an individual applicant row, **Then** they see full detail with the "All Applications by Student" card displayed at the top, showing: all choices across windows with radio buttons for each choice, Approve and Reject buttons within this card, student profile, academic records, selected courses (compulsory + electives), documents, and status history (chronological list of all status changes with timestamps, who made the change, and remarks — sourced from ApplicationStatusHistory).
+10. **Given** an Admin viewing a student's application detail, **When** one of the student's choices has been APPROVED, **Then** the other choices do NOT appear in the admin pending list. The approved choice is highlighted and other choices show as "Superseded" (derived label). Any change of choice is only made by Admin after receiving a manual request from the applicant.
 
 ---
 
@@ -166,20 +169,24 @@ Admin/Staff can enter admission applications on behalf of walk-in students who s
 
 ### User Story 6 — Admin/Staff Processes Applications (Single & Bulk) (Priority: P1)
 
-Admin/Staff can approve or reject individual applications, or perform bulk status changes on filtered sets of applications. Merit list generation assists decision-making.
+Admin/Staff can approve or reject individual applications, or perform bulk status changes on filtered sets of applications. Bulk operations require a specific admission window to be selected first. The application list within a window is sorted by obtainedMarks (merit order). Bulk approve/reject follow preference-aware selection rules to handle multi-choice applicants correctly.
 
 **Why this priority**: Without processing, applications remain in PENDING state forever. This completes the admission workflow.
 
-**Independent Test**: Can be tested by approving/rejecting applications and verifying status changes persist.
+**Independent Test**: Can be tested by approving/rejecting applications, verifying bulk operations follow preference rules, and confirming status cascading for multi-choice applicants.
 
 **Acceptance Scenarios**:
 
-1. **Given** an Admin viewing a PENDING application, **When** they click "Approve", **Then** the application status changes to APPROVED, decisionDate is set to now, and the change is logged.
-2. **Given** an Admin viewing a PENDING application, **When** they click "Reject" and enter a remark, **Then** the application status changes to REJECTED with the remark saved.
-3. **Given** an Admin, **When** they select multiple PENDING applications via checkboxes and click "Bulk Approve", **Then** all selected applications are approved in a single transaction.
-4. **Given** an Admin, **When** they select multiple PENDING applications and click "Bulk Reject" with a remark, **Then** all selected are rejected with the same remark.
-5. **Given** an Admin, **When** they try to approve more applications than available seats (maxSeats), **Then** the system warns "This will exceed the seat limit by N. Proceed anyway?" and allows override with confirmation.
-6. **Given** an Admin, **When** they try to change the status of an already APPROVED/REJECTED application, **Then** the system allows it with a confirmation dialog "This application has already been processed. Change status?"
+1. **Given** an Admin viewing a PENDING application, **When** they click "Approve", **Then** the application status changes to APPROVED, decisionDate is set to now, the change is logged via ApplicationStatusHistory, and all other PENDING choices by the same student in the same session are hidden from the admin pending list (displayed as "Superseded" in the student's detail view).
+2. **Given** an Admin viewing a PENDING application, **When** they click "Reject" and enter a remark, **Then** the application status changes to REJECTED with the remark saved and communicated to the applicant on the student portal.
+3. **Given** an Admin on the applications list page, **When** no specific admission window is selected, **Then** "Bulk Approve" and "Bulk Reject" buttons are visible but disabled with tooltip "Select a specific window to enable."
+4. **Given** an Admin who has selected a specific admission window, **When** the application list loads, **Then** rows are sorted by merit percentage (highest `marksObtained / totalMarks` from the student's best AcademicRecord, descending) within that window, default status filter is PENDING, and "Bulk Approve" and "Bulk Reject" buttons are enabled.
+5. **Given** an Admin clicking "Bulk Approve" for a selected window, **When** the system auto-selects applications, **Then** only applications with `preferenceOrder = 1` for that window are auto-selected (checked). Applications with preferenceOrder 2 or 3 are deselected. Admin sees a confirmation dialog: "N applications with 1st-choice preference will be approved. M applicants with 2nd/3rd choice preference are excluded and must be handled individually. Proceed?" Status changes to APPROVED for all selected upon confirmation.
+6. **Given** an Admin clicking "Bulk Reject" for a selected window, **When** the system auto-selects applications, **Then** only applications with `preferenceOrder = 1` are auto-selected. If a student's 1st choice is already REJECTED (in another window), their 2nd choice application for this window is selected instead. Admin enters a single shared remark in the rejection dialog, applied to all selected applications. Status changes to REJECTED for all selected upon confirmation. The remark is saved and visible to the applicant on the student portal.
+7. **Given** a student with one choice APPROVED, **When** Admin views the pending list for any window, **Then** the student's other PENDING choices do NOT appear in the pending list. Those choices show as "Superseded" (derived label, not stored in DB) only in the student's detail view. Any change of choice requires Admin action after a manual request from the applicant.
+8. **Given** a student whose ALL choices (up to 3) are REJECTED, **When** Admin views the student's grouped row, **Then** the student-level status shows as "Rejected" (derived — all individual applications have status REJECTED).
+9. **Given** an Admin, **When** they try to approve more applications than available seats (maxSeats), **Then** the system warns "This will exceed the seat limit by N. Proceed anyway?" and allows override with confirmation.
+10. **Given** an Admin, **When** they try to change the status of an already APPROVED/REJECTED application, **Then** the system allows it with a confirmation dialog "This application has already been processed. Change status?"
 
 ---
 
@@ -215,9 +222,10 @@ A Student whose application has been processed can see the outcome on their dash
 
 1. **Given** a Student whose application was APPROVED, **When** they visit their dashboard, **Then** they see the application status as "Approved" with the decision date and any remarks.
 2. **Given** a Student whose application was REJECTED, **When** they visit their dashboard, **Then** they see "Rejected" with the decision date, remarks, and a message "Contact administration for further information."
-3. **Given** a Student with multiple applications (different windows), **When** they visit their dashboard, **Then** they see ALL their applications with individual statuses — some may be approved while others are rejected.
+3. **Given** a Student with multiple applications (different windows), **When** they visit their dashboard, **Then** they see ALL their applications. The approved choice is highlighted. Other choices display a "Superseded" label (derived, not a DB status) to indicate they are no longer active. All choices remain visible for full transparency.
 4. **Given** a Student whose application was APPROVED, **When** they check their Student status, **Then** it remains APPLICANT. (Enrollment is a separate process handled by Admin.)
 5. **Given** a Student with an approved application, **When** they view their dashboard, **Then** they see instructions: "Your application has been approved. Please visit the administration office for enrollment."
+6. **Given** a Student whose ALL applications are REJECTED, **When** they visit their dashboard, **Then** they see each rejected application with its decision date and rejection remarks as entered by Admin.
 
 ---
 
@@ -233,6 +241,7 @@ A Student whose application has been processed can see the outcome on their dash
 - What happens when a Student who already has ENROLLED status tries to apply to a new admission window? → The system allows it — an enrolled student might apply for a higher program (e.g., HSSC-complete student applying for ADP). The new application is separate from their current enrollment.
 - What happens when the same student applies to windows in different sessions? → Allowed. Each window belongs to a specific session. The `@@unique([studentId, admissionWindowId])` constraint is per-window, not per-session.
 - What happens when a bulk operation partially fails (e.g., 50 approvals but one has a database error)? → The entire operation is wrapped in a transaction — all succeed or all fail. Admin is notified of the error.
+- What happens when two Admins perform bulk operations on the same window simultaneously? → Each bulk operation runs in a transaction. Applications whose status changed since page load are skipped (not failed). The system reports: "N applications processed, M skipped (already processed by another admin)." No distributed locking required.
 - What happens when Admin deactivates a Course that is already selected in submitted applications? → Existing ApplicationCourseSelection records are unaffected (historical snapshot). The course is no longer available for new applications.
 - What happens when Admin changes minElectives/maxElectives on ProgramDiscipline after applications are submitted? → Existing applications are unaffected (validated at submission time). New applications must comply with the updated limits.
 - What happens when a discipline has no elective courses linked? → If minElectives > 0 on ProgramDiscipline, no student can apply (validation blocks submission). Admin should either add elective courses or set minElectives = 0.
@@ -240,6 +249,10 @@ A Student whose application has been processed can see the outcome on their dash
 - What happens when Admin edits a locked Student's profile while the Student is viewing it? → The Student sees read-only data; their next page load reflects Admin's changes.
 - What happens when a manual student's claim request is pending and Admin processes their application? → Application processing proceeds normally regardless of claim status — the claim flow only affects profile linking, not application status.
 - What happens when two online users try to claim the same manual profile? → Only one ProfileClaimRequest can be PENDING per targetStudentId. The second user sees "A claim request is already pending for this profile."
+- What happens when Admin bulk approves a window and some students listed that discipline as 2nd/3rd choice? → Those applications are deselected (not auto-selected). Only preferenceOrder = 1 applications are checked. Admin handles 2nd/3rd choice applicants individually.
+- What happens when a student's 1st choice is approved in one window and they have a pending 2nd choice in another? → The 2nd choice is hidden from the admin pending list and shows as "Superseded" in the student's detail view. Admin can manually change the choice only after receiving a request from the applicant.
+- What happens when Admin reverses an approval (APPROVED → REJECTED) for a student who had other choices marked as "Superseded"? → The other choices return to the pending list since no active approval exists anymore. "Superseded" is derived at query time, so this is automatic.
+- What happens when all 3 of a student's choices are rejected? → The student-level derived status becomes "Rejected." Each individual application retains its REJECTED status with its own remarks. The student sees all 3 choices on their portal with rejection remarks.
 - What happens when a User whose claim is pending tries to apply for admission? → They cannot apply — they have no Student record yet. The system shows "Your profile claim is pending Admin review. You cannot apply until it is resolved."
 
 ## Requirements _(mandatory)_
@@ -298,24 +311,28 @@ A Student whose application has been processed can see the outcome on their dash
 
 **Application Management (Admin/Staff)**
 
-- **FR-030**: System MUST provide a dashboard showing aggregated application stats per Program → Discipline → CourseCombination (unique elective set), with status counts (total, pending, approved, rejected) per group.
+- **FR-030**: System MUST provide a dashboard showing aggregated application stats per Program → Discipline → CourseCombination (unique elective set), with status counts (total applicants, pending, approved, rejected) per group. Counts reflect unique students (query-level grouping by studentId + sessionId), not individual application rows.
 - **FR-030A**: System MUST allow Admin/Staff to drill down from dashboard stats into a filtered application list for any Program → Discipline → CourseCombination combination.
-- **FR-031**: System MUST provide a filterable, sortable list of all applications with columns: Student Name, CNIC, Program, Discipline, Preference, Status, Date, Marks, Selected Courses, Source (Online/Manual).
+- **FR-031**: System MUST provide a filterable, sortable list of all applications showing one row per student (grouped by studentId + sessionId) with nested choice details. Columns: Student Name, CNIC, Program, Choices (disciplines with preference order), Status (derived, priority-based: if ANY choice is APPROVED → "Approved"; else if ANY choice is PENDING and not superseded → "Pending"; else if ALL are REJECTED → "Rejected"), Date, Marks (best percentage from AcademicRecords), Source (Online/Manual). Grouping is query-level only — underlying `AdmissionApplication` rows remain separate (no schema change).
 - **FR-031A**: System MUST allow Admin/Staff to filter applications by: window, status, date range, CourseCombination (elective set), source (ONLINE/MANUAL), and search by student name/CNIC.
 - **FR-031B**: System MUST allow Admin/Staff to create manual admission applications on behalf of walk-in students using the same profile + application UI.
 - **FR-031C**: System MUST create a Student record without a User account (userId = null) for manual entries. The Student profile follows the same required fields as online applicants.
 - **FR-031D**: System MUST mark manual applications with source = MANUAL on AdmissionApplication (online applications default to source = ONLINE).
 - **FR-031E**: System MUST support CNIC-based claim flow — when a person registers online with a CNIC matching a manual Student (userId = null), the system detects the conflict during registration and prompts "Request to link this profile?" A ProfileClaimRequest record is created (claimantUserId, targetStudentId, status: PENDING/APPROVED/REJECTED, requestedAt, reviewedById, reviewedAt). No duplicate Student record is created — the User account has no Student until resolution. On Admin approval, the manual Student's userId is set to the claimant's User id. On rejection, a new Student record is created for the User with null CNIC.
 - **FR-031F**: System MUST apply the same validation rules to manual applications as online ones (elective min/max, preference uniqueness, duplicate per window, CNIC uniqueness).
-- **FR-032**: System MUST allow Admin/Staff to approve or reject individual applications with optional remarks.
-- **FR-033**: System MUST allow Admin/Staff to bulk approve or bulk reject selected applications in a single transaction.
+- **FR-032**: System MUST allow Admin/Staff to approve or reject individual applications with optional remarks. When approving, the student's other PENDING choices in the same session are hidden from the admin pending list (shown as "Superseded" in the student's detail view — derived label, not stored in DB).
+- **FR-033**: System MUST show "Bulk Approve" and "Bulk Reject" buttons that are visible but disabled when no specific admission window is selected. Tooltip: "Select a specific window to enable." Default status filter is PENDING. Once a window is selected, buttons are enabled and rows are sorted by merit percentage (descending). Bulk operations are allowed on both OPEN and CLOSED windows — no window status restriction. This is consistent with individual approve/reject behavior.
+- **FR-033A**: Bulk Approve MUST auto-select only applications with `preferenceOrder = 1` for the selected window. Applications with preferenceOrder 2 or 3 are deselected. A confirmation dialog MUST inform: "N applications with 1st-choice preference will be approved. M applicants with 2nd/3rd choice preference are excluded and must be handled individually. Proceed?" All selected applications change to APPROVED in a single transaction.
+- **FR-033B**: Bulk Reject MUST auto-select only applications with `preferenceOrder = 1` for the selected window. If a student's 1st choice is already REJECTED (in another window), their 2nd choice for this window is selected instead. Admin enters a single shared remark in the rejection dialog, applied to all selected applications. All selected change to REJECTED in a single transaction. Remarks are saved and visible to the applicant on the student portal.
+- **FR-033C**: After approval of any choice, the student's other PENDING choices MUST NOT appear in the admin pending list for any window. Those choices show as "Superseded" (derived label) only in the student's detail view. The underlying DB status remains PENDING — "Superseded" is derived at query time by checking if the student has any APPROVED application in the same session. This keeps the logic fully reversible: if Admin reverses the approval, superseded choices automatically return to the pending list. Any change of choice requires Admin action after a manual request from the applicant.
+- **FR-033D**: A student is considered "Fully Rejected" (derived status) only when ALL of their choices (up to 3) in the session have status = REJECTED. This is a query-level derivation, not a stored status.
 - **FR-034**: System MUST set decisionDate = now() when an application is approved or rejected.
 - **FR-035**: System MUST warn when approvals exceed maxSeats but allow override with confirmation.
 - **FR-036**: System MUST allow re-processing of already processed applications (status change from APPROVED→REJECTED or vice versa) with confirmation.
 
 **Merit List (Admin/Staff)**
 
-- **FR-037**: System MUST generate a merit list for a CLOSED admission window, ranking PENDING applicants by AcademicRecord.marksObtained (descending).
+- **FR-037**: System MUST generate a merit list for a CLOSED admission window, ranking PENDING applicants by merit percentage (highest `marksObtained / totalMarks` ratio from the student's best AcademicRecord, descending). The same merit percentage formula is used for sorting in the admin applications list and bulk operations.
 - **FR-038**: System MUST handle tie-breaking by applicationDate (earlier first).
 - **FR-039**: System MUST allow Admin to "Approve Top N" from the merit list where N defaults to maxSeats.
 - **FR-040**: System MUST allow manual overrides on the merit list — Admin can approve/reject individual entries regardless of rank.
@@ -323,8 +340,8 @@ A Student whose application has been processed can see the outcome on their dash
 
 **Application Outcome (Student)**
 
-- **FR-042**: System MUST display application status (PENDING/APPROVED/REJECTED) on the Student dashboard with decision date, remarks, and selected course list.
-- **FR-043**: System MUST show all applications across windows for a student, each with individual status and selected courses.
+- **FR-042**: System MUST display application status (PENDING/APPROVED/REJECTED) on the Student dashboard with decision date, remarks (including rejection remarks entered by Admin), and selected course list.
+- **FR-043**: System MUST show all applications across windows for a student. The approved choice is highlighted. Other choices show a "Superseded" derived label (not a DB status) to indicate they are no longer active. All choices remain visible for transparency — none are hidden from the student.
 - **FR-044**: Application approval MUST NOT auto-change Student.status or create StudentEnrollment. Enrollment is a separate manual process.
 
 ### Key Entities
@@ -362,6 +379,22 @@ A Student whose application has been processed can see the outcome on their dash
 - Q: Should merit list and bulk processing treat manual and online applications identically? → A: Yes, identical treatment for merit/processing (ranked by marks regardless of source). Source (ONLINE/MANUAL) available as an optional filter for auditing.
 - Q: What happens when a manual student registers online (CNIC claim flow)? → A: Auto-link with confirmation from student + Admin approval. During registration, student sees "We found an existing profile with this CNIC." and requests linking. Admin reviews and approves/rejects the claim before the merge happens.
 - Q: Where does the student's display name come from for both online and manual students? → A: Add `fullName` (required) to Student model. Populated from User.name for online students, entered by Admin for manual students. Used as the display name everywhere.
+
+### Session 2026-03-28
+
+- Q: Which AcademicRecord is used for merit sorting when a student has multiple records? → A: Highest percentage — use the AcademicRecord with the best `marksObtained / totalMarks` ratio regardless of which degree. Same formula used for admin list sorting, bulk operations, and merit list generation.
+- Q: What is the derived student-level status for the grouped admin row when choices have mixed states? → A: Priority-based derivation: if ANY choice is APPROVED → "Approved"; else if ANY choice is PENDING (not superseded) → "Pending"; else if ALL are REJECTED → "Rejected."
+- Q: Should superseded applications have their DB status changed? → A: No. DB status stays PENDING. "Superseded" is derived at query time by checking if the student has any APPROVED application in the same session. Fully reversible if Admin reverses the approval.
+- Q: Can bulk operations run on OPEN windows or only CLOSED? → A: Both OPEN and CLOSED. No window status restriction for bulk approve/reject. Consistent with individual approve/reject behavior.
+- Q: How should concurrent bulk operations by two Admins on the same window be handled? → A: Skip already-processed. Each bulk operation runs in a transaction. Applications whose status changed since page load are skipped. Reports: "N processed, M skipped (already processed by another admin)."
+
+### Session 2026-03-27
+
+- Q: Should application grouping (student's multiple discipline choices as one row) be a new DB entity or query-level? → A: Query-level grouping (GROUP BY studentId + sessionId). No schema change. UI shows one row per student with nested choice details; underlying AdmissionApplication rows remain separate.
+- Q: When does REJECTED status get set — bulk reject keeps PENDING or sets REJECTED? → A: Bulk reject sets individual application status to REJECTED immediately. "Student fully rejected" is a derived state (all choices = REJECTED). Consistent with existing ApplicationStatus enum semantics.
+- Q: Bulk Approve "1st choice only" — what does this mean? → A: Auto-select only applications with preferenceOrder = 1 for the selected window. Applications with preferenceOrder 2 or 3 are deselected. Admin handles those individually after 1st choices are resolved.
+- Q: Bulk reject remarks — single shared or per-student? → A: Single shared remark entered once in the bulk reject confirmation dialog, applied to all selected applications. Admin can reject individually with custom remarks for special cases.
+- Q: After approval of one choice, what does the student see for their other choices? → A: Student sees all their applications on the dashboard. Approved choice is highlighted. Other choices show "Superseded" (derived label, not stored in DB). Full transparency without confusion.
 
 ### Session 2026-03-20 (c)
 

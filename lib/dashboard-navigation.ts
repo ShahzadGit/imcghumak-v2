@@ -14,6 +14,12 @@ import {
   User,
   UsersRound,
   TrendingUp,
+  School,
+  DoorOpen,
+  FileText,
+  UserPlus,
+  UserCheck,
+  ListOrdered,
   type LucideIcon,
 } from "lucide-react";
 import type { Role, StudentStatus } from "@prisma/client";
@@ -59,16 +65,51 @@ const navigationConfig: Record<Role, NavSection[]> = {
       title: "Academic",
       items: [
         {
-          title: "Courses",
-          href: "/dashboard/admin/courses",
-          icon: BookOpen,
-          description: "Manage courses and assignments",
+          title: "Academic Management",
+          href: "/dashboard/admin/academic/programs",
+          icon: School,
+          description: "Manage programs, disciplines, courses, sections, and sessions",
         },
         {
           title: "Schedule",
           href: "/dashboard/admin/schedule",
           icon: Calendar,
           description: "Academic calendar and timetables",
+        },
+      ],
+    },
+    {
+      title: "Admissions",
+      items: [
+        {
+          title: "Admission Windows",
+          href: "/dashboard/admin/admissions/windows",
+          icon: DoorOpen,
+          description: "Manage admission windows for programs and disciplines",
+        },
+        {
+          title: "Applications",
+          href: "/dashboard/admin/admissions/applications",
+          icon: FileText,
+          description: "View and process student applications",
+        },
+        {
+          title: "Manual Entry",
+          href: "/dashboard/admin/admissions/manual-entry",
+          icon: UserPlus,
+          description: "Create manual student application entries",
+        },
+        {
+          title: "Profile Claims",
+          href: "/dashboard/admin/admissions/claims",
+          icon: UserCheck,
+          description: "Review student profile claim requests",
+        },
+        {
+          title: "Merit List",
+          href: "/dashboard/admin/admissions/merit",
+          icon: ListOrdered,
+          description: "Generate and manage merit lists",
         },
       ],
     },
@@ -165,6 +206,23 @@ const navigationConfig: Record<Role, NavSection[]> = {
           href: "/dashboard/student/schedule",
           icon: Calendar,
           description: "Your class schedule",
+        },
+      ],
+    },
+    {
+      title: "Admissions",
+      items: [
+        {
+          title: "Open Admissions",
+          href: "/dashboard/student/admissions",
+          icon: DoorOpen,
+          description: "Browse and apply to open admissions",
+        },
+        {
+          title: "My Applications",
+          href: "/dashboard/student/admissions/my-applications",
+          icon: FileText,
+          description: "Track your application status",
         },
       ],
     },

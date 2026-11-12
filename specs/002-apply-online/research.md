@@ -65,3 +65,39 @@ No NEEDS CLARIFICATION items remain — all technical context resolved from exis
 **Decision**: Checkbox group for elective courses within the application form. Compulsory courses shown as disabled/checked. Real-time counter showing "Selected X of min-max electives."
 **Rationale**: Simple, accessible (keyboard navigable checkboxes), matches the min/max validation model. shadcn Checkbox component provides proper ARIA support.
 **Alternatives considered**: Drag-and-drop course selection — over-engineered for selecting 2-3 electives.
+
+---
+
+## Phase J Research Findings (Phase 7 Extension — 2026-03-28)
+
+No NEEDS CLARIFICATION items — all decisions resolved in clarification sessions (2026-03-27: 5 Q&A, 2026-03-28: 5 Q&A).
+
+### R-11: Query-Level Grouping Strategy
+
+**Decision**: Group applications by studentId + sessionId using Prisma `findMany` with `distinct` on studentId, then fetch all applications per student in a single query. No new database entity.
+**Rationale**: At ~2000 students with max 3 applications each (~6000 rows max), application-level grouping is efficient. A subquery approach (`WHERE studentId IN (SELECT DISTINCT studentId ...)`) avoids N+1. The grouped result maps naturally to an expandable table row.
+**Alternatives considered**: New `ApplicationGroup` entity — requires migration, FK changes, backfill for existing data. Rejected because grouping is a presentation concern, not a data integrity concern.
+
+### R-12: Merit Percentage Computation
+
+**Decision**: Compute `MAX(marksObtained / totalMarks * 100)` across all AcademicRecords per student. Use Prisma raw query or application-level computation after fetching records.
+**Rationale**: Prisma `groupBy` doesn't support computed expressions on related models. At ~2000 students, fetching AcademicRecords and computing in-app is performant (<100ms). The same formula is reused across admin list, bulk operations, and merit list for consistency.
+**Alternatives considered**: Database view for precomputed merit percentage — over-engineering for this scale. Specific degree matching (admin picks degree level) — rejected in clarification for simplicity.
+
+### R-13: Superseded Filter Implementation
+
+**Decision**: Add a NOT EXISTS subquery to the PENDING filter: exclude students who have any APPROVED application in the same session. Implemented as a Prisma `where: { NOT: { student: { admissionApplications: { some: { status: 'APPROVED', admissionWindow: { sessionId: targetSessionId } } } } } }`.
+**Rationale**: Prisma's nested `NOT` + `some` pattern handles this cleanly without raw SQL. The filter is O(1) per row with the existing indexes on `studentId` and `status`.
+**Alternatives considered**: Post-query filtering in application code — wasteful, fetches rows only to discard them.
+
+### R-14: Concurrent Bulk Operation Safety
+
+**Decision**: Optimistic concurrency via status check at execution time. Each bulk operation transaction checks `WHERE status = 'PENDING'` (for approve) or the appropriate status filter. Applications whose status changed since page load are naturally excluded by the WHERE clause. Return count of actually processed vs expected.
+**Rationale**: True optimistic locking (version columns) is over-engineering for ~10-20 admin users. The transactional WHERE clause provides sufficient safety. The skip-and-report approach (not fail-all) is user-friendly.
+**Alternatives considered**: Pessimistic locking (`SELECT FOR UPDATE`) — unnecessary contention for this scale. Full batch failure on any conflict — poor UX for admin.
+
+### R-15: Expandable Table Row Pattern
+
+**Decision**: Use shadcn/ui Table with a custom expandable row pattern. Each grouped student row has a chevron toggle. Expanded state reveals nested sub-rows showing individual choices (discipline, preference order, individual status).
+**Rationale**: Matches the existing `ApplicationList.tsx` table structure. The shadcn Table component allows custom row rendering. Client-side expand/collapse is instant (data already fetched in grouped query).
+**Alternatives considered**: Accordion component — not suitable for tabular data. Modal for nested details — too many clicks for a list view.
