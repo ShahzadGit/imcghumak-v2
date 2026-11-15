@@ -6,6 +6,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import type { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, AlertCircle } from "lucide-react";
@@ -64,7 +65,7 @@ export function ProgramForm({ open, program, onClose }: ProgramFormProps) {
     reset,
     setValue,
     watch,
-  } = useForm<ProgramFormInput>({
+  } = useForm<z.input<typeof programFormSchema>, unknown, ProgramFormInput>({
     resolver: zodResolver(programFormSchema),
     defaultValues: {
       name: "",

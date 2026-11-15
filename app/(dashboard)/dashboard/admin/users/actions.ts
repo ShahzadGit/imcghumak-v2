@@ -215,6 +215,7 @@ export async function createUser(
         await tx.student.create({
           data: {
             userId: newUser.id,
+            fullName: newUser.name ?? newUser.email,
             status: "ADMITTED",
             admissionDate: new Date(),
           },
@@ -427,6 +428,7 @@ export async function changeUserRole(
         await tx.student.create({
           data: {
             userId: userId,
+            fullName: updatedUser.name ?? updatedUser.email,
             status: "ADMITTED",
             admissionDate: new Date(),
           },

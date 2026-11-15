@@ -13,6 +13,7 @@ import {
   Clock,
   RotateCcw,
   Star,
+  BookOpen,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,12 +34,24 @@ interface AdmissionApplication {
     discipline: { name: string; code: string };
     session: { name: string };
   };
+  // T085: selected courses (compulsory + electives)
+  courseSelections?: {
+    id: number;
+    isCompulsory: boolean;
+    course: {
+      name: string;
+      code: string;
+      programLevel: { label: string };
+    };
+  }[];
 }
 
 interface ApplicationViewProps {
   studentStatus: "APPLICANT" | "REJECTED";
   applicationDate: Date | null;
   applications: AdmissionApplication[];
+  /** T086: When true and no applications exist, prompt to apply instead of completing profile */
+  profileComplete?: boolean;
 }
 
 const applicationStatusConfig: Record<
@@ -70,6 +83,7 @@ export function ApplicationView({
   studentStatus,
   applicationDate,
   applications,
+  profileComplete = false,
 }: ApplicationViewProps) {
   const hasApplications = applications.length > 0;
 
@@ -203,23 +217,29 @@ export function ApplicationView({
               </div>
               <div className="flex-1">
                 <h2 className="text-lg font-semibold">
-                  Complete Your Profile
+                  {profileComplete ? "Ready to Apply" : "Complete Your Profile"}
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Welcome! To apply for admission, please complete your profile
-                  first and then submit an application through the admissions
-                  portal.
+                  {profileComplete
+                    ? "Your profile is complete. Browse open admissions and submit your application."
+                    : "Welcome! To apply for admission, please complete your profile first and then submit an application through the admissions portal."}
                 </p>
                 <div className="flex gap-3 mt-3">
-                  <a
-                    href="/dashboard/student/profile"
-                    className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-                  >
-                    Complete Profile
-                  </a>
+                  {!profileComplete && (
+                    <a
+                      href="/dashboard/student/profile"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      Complete Profile
+                    </a>
+                  )}
                   <a
                     href="/dashboard/student/admissions"
-                    className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors"
+                    className={
+                      profileComplete
+                        ? "inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                        : "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors"
+                    }
                   >
                     View Admissions
                   </a>
@@ -275,6 +295,18 @@ export function ApplicationView({
               {applications.map((app) => {
                 const superseded = isSuperseded(app);
                 const statusConfig = applicationStatusConfig[app.status];
+                const selections = app.courseSelections ?? [];
+                const compulsory = selections.filter((s) => s.isCompulsory);
+                const electives = selections.filter((s) => !s.isCompulsory);
+                // T085: Class derived from selected courses' ProgramLevel
+                // (AdmissionWindow has no direct ProgramLevel relation)
+                const levelLabels = Array.from(
+                  new Set(selections.map((s) => s.course.programLevel.label))
+                );
+                const appliedClass =
+                  levelLabels.length > 0
+                    ? `${app.admissionWindow.program.name} ${levelLabels.join(" / ")}`
+                    : null;
 
                 return (
                   <div
@@ -299,6 +331,7 @@ export function ApplicationView({
                         <p className="text-xs text-muted-foreground">
                           {app.admissionWindow.session.name} | Preference #
                           {app.preferenceOrder}
+                          {appliedClass && <> | Class: {appliedClass}</>}
                         </p>
                       </div>
                       {superseded ? (
@@ -348,6 +381,37 @@ export function ApplicationView({
                         </Badge>
                       )}
                     </div>
+
+                    {/* T085: Course selections */}
+                    {selections.length > 0 && (
+                      <div className="space-y-1.5 text-xs">
+                        {[
+                          { label: "Compulsory", items: compulsory, variant: "outline" as const },
+                          { label: "Electives", items: electives, variant: "secondary" as const },
+                        ]
+                          .filter((group) => group.items.length > 0)
+                          .map((group) => (
+                            <div
+                              key={group.label}
+                              className="flex flex-wrap items-center gap-1.5"
+                            >
+                              <span className="flex items-center gap-1 font-medium text-muted-foreground">
+                                <BookOpen className="h-3 w-3" aria-hidden="true" />
+                                {group.label}:
+                              </span>
+                              {group.items.map((s) => (
+                                <Badge
+                                  key={s.id}
+                                  variant={group.variant}
+                                  className="text-[10px]"
+                                >
+                                  {s.course.name} ({s.course.code})
+                                </Badge>
+                              ))}
+                            </div>
+                          ))}
+                      </div>
+                    )}
 
                     {/* Status-specific messages */}
                     {app.status === "APPROVED" && (

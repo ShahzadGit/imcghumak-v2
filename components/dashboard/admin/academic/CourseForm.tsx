@@ -6,6 +6,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, useCallback } from "react";
+import type { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, AlertCircle } from "lucide-react";
@@ -72,7 +73,7 @@ export function CourseForm({
     reset,
     setValue,
     watch,
-  } = useForm<CourseFormInput>({
+  } = useForm<z.input<typeof courseFormSchema>, unknown, CourseFormInput>({
     resolver: zodResolver(courseFormSchema),
     defaultValues: {
       name: "",

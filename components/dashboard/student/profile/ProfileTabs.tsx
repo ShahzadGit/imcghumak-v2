@@ -5,6 +5,7 @@
 
 "use client";
 
+import { useCallback, useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ import { AcademicRecordsTab } from "./AcademicRecordsTab";
 interface ProfileTabsProps {
   profile: StudentProfile;
   readOnly: boolean;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }
 
 const tabs = [
@@ -29,12 +30,32 @@ const tabs = [
 
 type TabKey = (typeof tabs)[number]["value"];
 
+const isTabKey = (value: string): value is TabKey => tabs.some((t) => t.value === value);
+
 export function ProfileTabs({ profile, readOnly, onSaved }: ProfileTabsProps) {
+  const [activeTab, setActiveTab] = useState<TabKey>("personal");
+
+  // After a successful save, refresh the profile, then move to the next tab.
+  // Awaiting the refresh matters: inactive tabs unmount and re-read defaultValues
+  // from `profile` on mount, so switching first could show stale data.
+  const saveAndAdvance = useCallback(
+    async (current: TabKey) => {
+      await onSaved();
+      const next = tabs[tabs.findIndex((t) => t.value === current) + 1];
+      if (next) setActiveTab(next.value);
+    },
+    [onSaved]
+  );
+
   return (
-    <Tabs defaultValue="personal" className="w-full">
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => isTabKey(value) && setActiveTab(value)}
+      className="w-full"
+    >
       <TabsList className="grid w-full grid-cols-4">
         {tabs.map((tab) => {
-          const isComplete = profile.tabCompletion[tab.value as TabKey];
+          const isComplete = profile.tabCompletion[tab.value];
           return (
             <TabsTrigger
               key={tab.value}
@@ -54,17 +75,30 @@ export function ProfileTabs({ profile, readOnly, onSaved }: ProfileTabsProps) {
       </TabsList>
 
       <TabsContent value="personal">
-        <PersonalInfoTab profile={profile} readOnly={readOnly} onSaved={onSaved} />
+        <PersonalInfoTab
+          profile={profile}
+          readOnly={readOnly}
+          onSaved={() => saveAndAdvance("personal")}
+        />
       </TabsContent>
 
       <TabsContent value="contact">
-        <ContactDetailsTab profile={profile} readOnly={readOnly} onSaved={onSaved} />
+        <ContactDetailsTab
+          profile={profile}
+          readOnly={readOnly}
+          onSaved={() => saveAndAdvance("contact")}
+        />
       </TabsContent>
 
       <TabsContent value="guardian">
-        <GuardianInfoTab profile={profile} readOnly={readOnly} onSaved={onSaved} />
+        <GuardianInfoTab
+          profile={profile}
+          readOnly={readOnly}
+          onSaved={() => saveAndAdvance("guardian")}
+        />
       </TabsContent>
 
+      {/* Last tab: add/edit/delete stay in place (no auto-advance) */}
       <TabsContent value="academicRecords">
         <AcademicRecordsTab profile={profile} readOnly={readOnly} onSaved={onSaved} />
       </TabsContent>

@@ -6,6 +6,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import type { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, AlertCircle } from "lucide-react";
@@ -60,7 +61,7 @@ export function SessionForm({ open, session, onClose }: SessionFormProps) {
     reset,
     setValue,
     watch,
-  } = useForm<SessionFormInput>({
+  } = useForm<z.input<typeof sessionFormSchema>, unknown, SessionFormInput>({
     resolver: zodResolver(sessionFormSchema),
     defaultValues: {
       name: "",

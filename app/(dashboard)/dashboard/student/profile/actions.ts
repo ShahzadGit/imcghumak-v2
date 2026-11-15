@@ -134,7 +134,11 @@ async function getStudentForCurrentUser() {
   return student;
 }
 
-async function verifyStudentApplicant() {
+type VerifiedStudent = NonNullable<Awaited<ReturnType<typeof getStudentForCurrentUser>>>;
+
+async function verifyStudentApplicant(): Promise<
+  { error: string } | { student: VerifiedStudent }
+> {
   const student = await getStudentForCurrentUser();
   if (!student) {
     return { error: "Student profile not found" } as const;

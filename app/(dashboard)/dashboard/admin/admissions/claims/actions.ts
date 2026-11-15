@@ -6,8 +6,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+// T088: Zod validation for claim ID (ProfileClaimRequest.id is a cuid)
+const claimIdSchema = z.string().cuid("Invalid claim ID");
 
 // ============================================
 // Types
@@ -125,8 +129,8 @@ export async function approveClaim(
   const userId = await verifyAdminAccess();
   if (typeof userId !== "string") return { success: false, error: userId.error };
 
-  if (!claimId) {
-    return { success: false, error: "Claim ID is required" };
+  if (!claimIdSchema.safeParse(claimId).success) {
+    return { success: false, error: "A valid claim ID is required" };
   }
 
   try {
@@ -230,8 +234,8 @@ export async function rejectClaim(
   const userId = await verifyAdminAccess();
   if (typeof userId !== "string") return { success: false, error: userId.error };
 
-  if (!claimId) {
-    return { success: false, error: "Claim ID is required" };
+  if (!claimIdSchema.safeParse(claimId).success) {
+    return { success: false, error: "A valid claim ID is required" };
   }
 
   try {

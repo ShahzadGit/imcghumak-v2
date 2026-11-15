@@ -254,21 +254,21 @@
 
 - [X] T081 Add Admin academic management navigation items (Programs, Disciplines, Courses, Sections, Sessions) to `lib/dashboard-navigation.ts`
 - [X] T082 Add Admin admissions navigation items (Windows, Applications, Manual Entry, Claims, Merit List) to `lib/dashboard-navigation.ts`
-- [ ] T083 Add Student profile and admissions navigation items (My Profile, Open Admissions, My Applications) to `lib/dashboard-navigation.ts`
+- [X] T083 Add Student profile and admissions navigation items (My Profile, Open Admissions, My Applications) to `lib/dashboard-navigation.ts`
 
 ### Admin Admissions Layout
 
-- [ ] T084 Create admissions management layout with sub-navigation (Windows, Applications, Manual Entry, Claims, Merit) in `app/(dashboard)/dashboard/admin/admissions/layout.tsx`
+- [X] T084 Create admissions management layout with sub-navigation (Windows, Applications, Manual Entry, Claims, Merit) in `app/(dashboard)/dashboard/admin/admissions/layout.tsx`
 
 ### Student Dashboard Integration
 
-- [ ] T085 Update student ApplicationView component to show course selections and richer application data (preference order, source, selected electives, applied program/class derived from AdmissionWindow → Program → ProgramLevel) in `components/dashboard/student/ApplicationView.tsx` — also update student dashboard page query to include admissionWindow relation for display
-- [ ] T086 Add profile-completion check to student dashboard page — show banner linking to profile page if incomplete in `app/(dashboard)/dashboard/student/page.tsx`
+- [X] T085 Update student ApplicationView component to show course selections and richer application data (preference order, source, selected electives, applied program/class derived from AdmissionWindow → Program → ProgramLevel) in `components/dashboard/student/ApplicationView.tsx` — also update student dashboard page query to include admissionWindow relation for display
+- [X] T086 Add profile-completion check to student dashboard page — show banner linking to profile page if incomplete in `app/(dashboard)/dashboard/student/page.tsx`
 
 ### Validation & Type Safety
 
-- [ ] T087 Run `npx tsc --noEmit` across entire project to verify no type errors from schema changes or new code
-- [ ] T088 Verify all server actions include auth checks (Admin/Staff for admin routes, Student for student routes) and Zod validation — audit all actions.ts files created in Phases 3–9
+- [X] T087 Run `npx tsc --noEmit` across entire project to verify no type errors from schema changes or new code
+- [X] T088 Verify all server actions include auth checks (Admin/Staff for admin routes, Student for student routes) and Zod validation — audit all actions.ts files created in Phases 3–9
 
 ---
 
@@ -281,21 +281,21 @@
 
 ### Test Infrastructure
 
-- [ ] T089 [P] Set up test infrastructure: configure Vitest (or Jest) with Prisma test client, test database setup/teardown, auth session mocking helper, and seed data factory functions in `__tests__/setup.ts` and `__tests__/helpers/`
+- [X] T089 [P] Set up test infrastructure: configure Vitest (or Jest) with Prisma test client, test database setup/teardown, auth session mocking helper, and seed data factory functions in `__tests__/setup.ts` and `__tests__/helpers/`
 
 ### Server Action Tests
 
-- [ ] T090 [P] [US1] Write integration tests for lookup data CRUD actions (Programs, Disciplines, Courses with CourseDiscipline, Sections, Sessions) — test create, update, deactivate, referential integrity in `__tests__/actions/academic.test.ts`
-- [ ] T091 [P] [US3A] Write integration tests for student profile actions (per-tab save, profile lock when status ≠ APPLICANT, admin override, CNIC uniqueness) in `__tests__/actions/student-profile.test.ts`
-- [ ] T092 [P] [US2] Write integration tests for admission window actions (create, lifecycle transitions DRAFT→OPEN→CLOSED, CANCEL with auto-rejection + status history records, uniqueness constraint) in `__tests__/actions/admission-window.test.ts`
-- [ ] T093 [P] [US4] Write integration tests for application submission actions (profile completeness check, window date/status validation, duplicate prevention, maxApps enforcement, elective min/max validation, preference uniqueness, ApplicationCourseSelection creation, initial ApplicationStatusHistory record) in `__tests__/actions/application.test.ts`
-- [ ] T094 [P] [US5/US6] Write integration tests for admin application management actions (dashboard stats aggregation, filter/sort/pagination, approve/reject with status history, bulk operations atomicity, reprocess with status history, maxSeats warning) in `__tests__/actions/admin-applications.test.ts`
-- [ ] T095 [P] [US5A] Write integration tests for manual entry and claim flow actions (create manual Student+Application, CNIC duplicate detection, claim request creation during registration, approve claim linking, reject claim new Student creation) in `__tests__/actions/manual-entry.test.ts`
-- [ ] T096 [P] [US7] Write integration tests for merit list actions (ranking by marks DESC + applicationDate ASC, N/A marks at bottom, approve top N atomicity, manual override) in `__tests__/actions/merit-list.test.ts`
+- [X] T090 [P] [US1] Write integration tests for lookup data CRUD actions (Programs, Disciplines, Courses with CourseDiscipline, Sections, Sessions) — test create, update, deactivate, referential integrity in `__tests__/actions/academic.test.ts`
+- [X] T091 [P] [US3A] Write integration tests for student profile actions (per-tab save, profile lock when status ≠ APPLICANT, admin override, CNIC uniqueness) in `__tests__/actions/student-profile.test.ts`
+- [X] T092 [P] [US2] Write integration tests for admission window actions (create, lifecycle transitions DRAFT→OPEN→CLOSED, CANCEL with auto-rejection + status history records, uniqueness constraint) in `__tests__/actions/admission-window.test.ts`
+- [X] T093 [P] [US4] Write integration tests for application submission actions (profile completeness check, window date/status validation, duplicate prevention, maxApps enforcement, elective min/max validation, preference uniqueness, ApplicationCourseSelection creation, initial ApplicationStatusHistory record) in `__tests__/actions/application.test.ts`
+- [X] T094 [P] [US5/US6] Write integration tests for admin application management actions (dashboard stats aggregation, filter/sort/pagination, approve/reject with status history, bulk operations atomicity, reprocess with status history, maxSeats warning) in `__tests__/actions/admin-applications.test.ts`
+- [X] T095 [P] [US5A] Write integration tests for manual entry and claim flow actions (create manual Student+Application, CNIC duplicate detection, claim request creation during registration, approve claim linking, reject claim new Student creation) in `__tests__/actions/manual-entry.test.ts`
+- [X] T096 [P] [US7] Write integration tests for merit list actions (ranking by marks DESC + applicationDate ASC, N/A marks at bottom, approve top N atomicity, manual override) in `__tests__/actions/merit-list.test.ts`
 
 ### Validation Tests
 
-- [ ] T097 [P] Write unit tests for all Zod validation schemas (academic, admission-window, student-profile, application, admin-applications) — test valid input, boundary values, and error messages in `__tests__/validations/`
+- [X] T097 [P] Write unit tests for all Zod validation schemas (academic, admission-window, student-profile, application, admin-applications) — test valid input, boundary values, and error messages in `__tests__/validations/`
 
 ---
 

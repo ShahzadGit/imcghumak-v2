@@ -230,10 +230,10 @@ const navigationConfig: Record<Role, NavSection[]> = {
       title: "Account",
       items: [
         {
-          title: "Profile",
+          title: "My Profile",
           href: "/dashboard/student/profile",
           icon: User,
-          description: "Your profile settings",
+          description: "Your personal, contact, guardian, and academic details",
         },
       ],
     },

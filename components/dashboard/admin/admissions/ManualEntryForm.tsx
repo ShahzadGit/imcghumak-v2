@@ -183,7 +183,7 @@ export function ManualEntryForm({ windows }: ManualEntryFormProps) {
     watch,
     control,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof formSchema>, unknown, FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       fullName: "",

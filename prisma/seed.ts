@@ -161,10 +161,21 @@ async function main() {
 
         // T144: Create Student record if studentData provided
         if ("studentData" in userData && userData.studentData) {
+          // Only pass fields that exist on Student. rollNumber/class/section/session
+          // now live on StudentEnrollment and applicationDate on AdmissionApplication;
+          // seeding those relations is deferred (requires sections, levels, windows).
+          const sd = userData.studentData as {
+            status: "APPLICANT" | "ADMITTED" | "ENROLLED" | "GRADUATED" | "REJECTED";
+            admissionDate?: Date;
+            graduationDate?: Date;
+          };
           await prisma.student.create({
             data: {
               userId: user.id,
-              ...userData.studentData,
+              fullName: userData.name,
+              status: sd.status,
+              admissionDate: sd.admissionDate,
+              graduationDate: sd.graduationDate,
             },
           });
           console.log(`  ✓ ${user.role} user created: ${user.email} (status: ${userData.studentData.status})`);

@@ -146,7 +146,7 @@ export type ApplicationDetailData = ApplicationListItem & {
   statusHistory: {
     fromStatus: string | null;
     toStatus: string;
-    changedBy: { name: string } | null;
+    changedBy: { name: string | null } | null;
     remarks: string | null;
     createdAt: Date;
   }[];
@@ -1071,26 +1071,25 @@ export async function bulkApprove(
 
     // Execute atomic transaction
     const now = new Date();
-    await prisma.$transaction(
-      apps.map((app) =>
+    await prisma.$transaction([
+      ...apps.map((app) =>
         prisma.admissionApplication.update({
           where: { id: app.id },
           data: { status: "APPROVED", decisionDate: now, remarks: remarks || undefined },
         })
-      ).concat(
-        apps.map((app) =>
-          prisma.applicationStatusHistory.create({
-            data: {
-              applicationId: app.id,
-              fromStatus: app.status,
-              toStatus: "APPROVED",
-              changedById: userId,
-              remarks: remarks || "Bulk approved",
-            },
-          })
-        )
-      )
-    );
+      ),
+      ...apps.map((app) =>
+        prisma.applicationStatusHistory.create({
+          data: {
+            applicationId: app.id,
+            fromStatus: app.status,
+            toStatus: "APPROVED",
+            changedById: userId,
+            remarks: remarks || "Bulk approved",
+          },
+        })
+      ),
+    ]);
 
     revalidatePath(REVALIDATE_PATH);
 
@@ -1138,26 +1137,25 @@ export async function bulkReject(
     }
 
     const now = new Date();
-    await prisma.$transaction(
-      apps.map((app) =>
+    await prisma.$transaction([
+      ...apps.map((app) =>
         prisma.admissionApplication.update({
           where: { id: app.id },
           data: { status: "REJECTED", decisionDate: now, remarks },
         })
-      ).concat(
-        apps.map((app) =>
-          prisma.applicationStatusHistory.create({
-            data: {
-              applicationId: app.id,
-              fromStatus: app.status,
-              toStatus: "REJECTED",
-              changedById: userId,
-              remarks,
-            },
-          })
-        )
-      )
-    );
+      ),
+      ...apps.map((app) =>
+        prisma.applicationStatusHistory.create({
+          data: {
+            applicationId: app.id,
+            fromStatus: app.status,
+            toStatus: "REJECTED",
+            changedById: userId,
+            remarks,
+          },
+        })
+      ),
+    ]);
 
     revalidatePath(REVALIDATE_PATH);
 

@@ -5,7 +5,7 @@
 
 "use client";
 
-import { useState, useTransition, useCallback } from "react";
+import { useState, useTransition, useCallback, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Pencil, Trash2, Loader2, AlertCircle } from "lucide-react";
@@ -198,6 +198,19 @@ export function AcademicRecordsTab({ profile, readOnly, onSaved }: AcademicRecor
 // Academic Record Add/Edit Dialog
 // ============================================
 
+// `??` (not `||`) so legitimate zero marks are preserved when editing
+function toFormValues(record: AcademicRecordItem | null): Partial<AddAcademicRecordInput> {
+  return {
+    degreeName: record?.degreeName ?? "",
+    boardName: record?.boardName ?? "",
+    passingYear: record?.passingYear ?? undefined,
+    boardRollNo: record?.boardRollNo ?? "",
+    totalMarks: record?.totalMarks ?? undefined,
+    marksObtained: record?.marksObtained ?? undefined,
+    grade: record?.grade ?? "",
+  };
+}
+
 interface AcademicRecordDialogProps {
   open: boolean;
   record: AcademicRecordItem | null;
@@ -216,28 +229,18 @@ function AcademicRecordDialog({ open, record, onClose }: AcademicRecordDialogPro
     formState: { errors },
   } = useForm<AddAcademicRecordInput>({
     resolver: zodResolver(addAcademicRecordSchema),
-    defaultValues: record
-      ? {
-          degreeName: record.degreeName || "",
-          boardName: record.boardName || "",
-          passingYear: record.passingYear || undefined,
-          boardRollNo: record.boardRollNo || "",
-          totalMarks: record.totalMarks || undefined,
-          marksObtained: record.marksObtained || undefined,
-          grade: record.grade || "",
-        }
-      : {
-          degreeName: "",
-          boardName: "",
-          passingYear: undefined,
-          boardRollNo: "",
-          totalMarks: undefined,
-          marksObtained: undefined,
-          grade: "",
-        },
+    defaultValues: toFormValues(record),
   });
 
-  // Reset form when dialog opens with new data
+  // The dialog stays mounted, so defaultValues only apply on first render.
+  // Re-populate the form each time it opens: saved values for Edit, blank for Add.
+  useEffect(() => {
+    if (open) {
+      reset(toFormValues(record));
+      setError(null);
+    }
+  }, [open, record, reset]);
+
   const handleOpenChange = (isOpen: boolean) => {
     if (!isOpen) {
       onClose();

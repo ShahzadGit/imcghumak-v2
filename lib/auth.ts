@@ -198,8 +198,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         await tx.student.create({
           data: {
             userId: user.id!,
+            fullName: user.name ?? user.email ?? "Student",
             status: "APPLICANT",
-            applicationDate: new Date(),
           },
         });
       });

@@ -5,6 +5,7 @@
 
 "use server";
 
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -163,6 +164,11 @@ export async function submitClaimRequest(
 ): Promise<ActionResult<{ claimId: string }>> {
   const userId = await verifyStudentAccess();
   if (typeof userId !== "string") return { success: false, error: userId.error };
+
+  // T088: Zod validation for target student ID (Student.id is a cuid)
+  if (!z.string().cuid().safeParse(targetStudentId).success) {
+    return { success: false, error: "A valid student ID is required" };
+  }
 
   try {
     // Check for existing pending claim

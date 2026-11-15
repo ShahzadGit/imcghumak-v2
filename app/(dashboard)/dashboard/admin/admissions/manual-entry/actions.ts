@@ -90,14 +90,15 @@ export type ManualEntryDetail = {
   guardianCNIC: string | null;
   guardianOccupation: string | null;
   guardianAddress: string | null;
+  // Matches AcademicRecord model (Int id, nullable columns)
   academicRecords: {
-    id: string;
-    degreeName: string;
-    boardName: string;
-    passingYear: number;
+    id: number;
+    degreeName: string | null;
+    boardName: string | null;
+    passingYear: number | null;
     boardRollNo: string | null;
-    totalMarks: number;
-    marksObtained: number;
+    totalMarks: number | null;
+    marksObtained: number | null;
     grade: string | null;
   }[];
   admissionApplications: {

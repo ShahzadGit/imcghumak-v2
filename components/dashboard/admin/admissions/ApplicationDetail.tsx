@@ -562,7 +562,7 @@ export function ApplicationDetail({
                     {h.changedBy && (
                       <span className="text-muted-foreground">
                         {" "}
-                        by {h.changedBy.name}
+                        by {h.changedBy.name ?? "Unknown"}
                       </span>
                     )}
                     {h.remarks && (

@@ -1,0 +1,366 @@
+// ============================================
+// T089: Seed data factories + tag-scoped cleanup
+//
+// SAFETY: Tests run against the shared DATABASE_URL database. Every record created
+// here (or by an action under test using names/emails from here) carries a per-file
+// TAG prefix. `cleanupTag()` deletes ONLY rows carrying that tag. Never truncate.
+// ============================================
+
+import type {
+  AdmissionWindowStatus,
+  ApplicationSource,
+  ApplicationStatus,
+  Role,
+  StudentStatus,
+} from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+
+// Uppercase so it survives `.toUpperCase()` transforms on codes; short for 20-char code limits.
+export const TAG = `ZT${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+const tagLower = TAG.toLowerCase();
+
+let counter = 0;
+/** Unique short suffix within this test file */
+export function uid(): string {
+  counter += 1;
+  return `${counter}`;
+}
+
+/** Unique 13-digit CNIC (starts with 9 to avoid colliding with realistic sample data) */
+export function uniqueCnic(): string {
+  counter += 1;
+  const base = `9${Date.now().toString().slice(-8)}${String(counter).padStart(4, "0")}`;
+  return base.slice(0, 13);
+}
+
+export function tagged(name: string): string {
+  return `${TAG} ${name}`;
+}
+
+export function taggedEmail(label: string): string {
+  return `${tagLower}-${label}-${uid()}@test.local`;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+export const daysFromNow = (n: number) => new Date(Date.now() + n * DAY);
+
+// --------------------------------------------
+// Users & students
+// --------------------------------------------
+
+export async function createUser(role: Role, label = role.toLowerCase()) {
+  return prisma.user.create({
+    data: {
+      email: taggedEmail(label),
+      name: tagged(label),
+      role,
+      isActive: true,
+    },
+  });
+}
+
+type StudentOpts = {
+  status?: StudentStatus;
+  complete?: boolean;
+  /** Marks for the single academic record created when complete=true */
+  marks?: { obtained: number | null; total: number | null };
+  userId?: string | null;
+  fullName?: string;
+  cnic?: string | null;
+};
+
+/** Creates a Student (optionally linked to a user) with an optional complete profile */
+export async function createStudent(opts: StudentOpts = {}) {
+  const complete = opts.complete ?? true;
+  const marks = opts.marks ?? { obtained: 900, total: 1100 };
+  return prisma.student.create({
+    data: {
+      userId: opts.userId ?? null,
+      fullName: opts.fullName ?? tagged(`Student ${uid()}`),
+      status: opts.status ?? "APPLICANT",
+      ...(complete && {
+        dob: new Date("2008-01-01"),
+        gender: "FEMALE" as const,
+        cnic: opts.cnic === undefined ? uniqueCnic() : opts.cnic,
+        contact: "03001234567",
+        guardianName: "Test Guardian",
+        guardianContact: "03007654321",
+        academicRecords: {
+          create: {
+            degreeName: "Matric",
+            boardName: "FBISE",
+            passingYear: 2024,
+            totalMarks: marks.total,
+            marksObtained: marks.obtained,
+          },
+        },
+      }),
+      ...(!complete && opts.cnic !== undefined && { cnic: opts.cnic }),
+    },
+    include: { academicRecords: true },
+  });
+}
+
+/** STUDENT-role user with a linked Student record */
+export async function createStudentUser(opts: Omit<StudentOpts, "userId"> = {}) {
+  const user = await createUser("STUDENT", `student${uid()}`);
+  const student = await createStudent({ ...opts, userId: user.id, fullName: opts.fullName ?? user.name! });
+  return { user, student };
+}
+
+// --------------------------------------------
+// Academic structure
+// --------------------------------------------
+
+export async function createProgram(opts: { totalLevels?: number; maxApps?: number } = {}) {
+  const n = uid();
+  const totalLevels = opts.totalLevels ?? 2;
+  return prisma.program.create({
+    data: {
+      name: tagged(`Program ${n}`),
+      code: `${TAG}P${n}`,
+      academicType: "ANNUAL",
+      durationYears: 2,
+      totalLevels,
+      maxApplicationsPerStudent: opts.maxApps ?? 3,
+      levels: {
+        create: Array.from({ length: totalLevels }, (_, i) => ({
+          levelNumber: i + 1,
+          label: ["I", "II", "III", "IV"][i] ?? `${i + 1}`,
+        })),
+      },
+    },
+    include: { levels: { orderBy: { levelNumber: "asc" } } },
+  });
+}
+
+export async function createDiscipline() {
+  const n = uid();
+  return prisma.discipline.create({
+    data: { name: tagged(`Discipline ${n}`), code: `${TAG}D${n}` },
+  });
+}
+
+export async function linkProgramDiscipline(
+  programId: number,
+  disciplineId: number,
+  minElectives = 0,
+  maxElectives = 0
+) {
+  return prisma.programDiscipline.create({
+    data: { programId, disciplineId, minElectives, maxElectives },
+  });
+}
+
+export async function createSession() {
+  return prisma.academicSession.create({
+    data: {
+      name: tagged(`Session ${uid()}`),
+      startDate: daysFromNow(-30),
+      endDate: daysFromNow(335),
+    },
+  });
+}
+
+export async function createCourse(opts: {
+  programId: number;
+  programLevelId: number;
+  disciplineIds: number[];
+  isCompulsory: boolean;
+}) {
+  const n = uid();
+  return prisma.course.create({
+    data: {
+      name: tagged(`Course ${n}`),
+      code: `${TAG}C${n}`,
+      programId: opts.programId,
+      programLevelId: opts.programLevelId,
+      isCompulsory: opts.isCompulsory,
+      courseDisciplines: {
+        create: opts.disciplineIds.map((disciplineId) => ({ disciplineId })),
+      },
+    },
+  });
+}
+
+export async function createWindow(opts: {
+  programId: number;
+  disciplineId: number;
+  sessionId: number;
+  openedById: string;
+  status?: AdmissionWindowStatus;
+  startDate?: Date;
+  endDate?: Date;
+  maxSeats?: number | null;
+}) {
+  return prisma.admissionWindow.create({
+    data: {
+      programId: opts.programId,
+      disciplineId: opts.disciplineId,
+      sessionId: opts.sessionId,
+      openedById: opts.openedById,
+      status: opts.status ?? "OPEN",
+      startDate: opts.startDate ?? daysFromNow(-1),
+      endDate: opts.endDate ?? daysFromNow(14),
+      maxSeats: opts.maxSeats ?? null,
+    },
+  });
+}
+
+export async function createApplication(opts: {
+  studentId: string;
+  admissionWindowId: number;
+  preferenceOrder?: number;
+  status?: ApplicationStatus;
+  source?: ApplicationSource;
+  applicationDate?: Date;
+}) {
+  return prisma.admissionApplication.create({
+    data: {
+      studentId: opts.studentId,
+      admissionWindowId: opts.admissionWindowId,
+      preferenceOrder: opts.preferenceOrder ?? 1,
+      status: opts.status ?? "PENDING",
+      source: opts.source ?? "ONLINE",
+      applicationDate: opts.applicationDate ?? new Date(),
+    },
+  });
+}
+
+/**
+ * Full admission fixture: admin, program (2 levels), discipline linked with
+ * elective limits, session, 1 compulsory + 3 elective courses on level I, OPEN window.
+ */
+export async function createAdmissionFixture(opts: {
+  minElectives?: number;
+  maxElectives?: number;
+  maxApps?: number;
+  windowStatus?: AdmissionWindowStatus;
+  maxSeats?: number | null;
+} = {}) {
+  const admin = await createUser("ADMIN", "admin");
+  const program = await createProgram({ maxApps: opts.maxApps });
+  const discipline = await createDiscipline();
+  const programDiscipline = await linkProgramDiscipline(
+    program.id,
+    discipline.id,
+    opts.minElectives ?? 1,
+    opts.maxElectives ?? 2
+  );
+  const session = await createSession();
+  const level = program.levels[0];
+  const compulsory = await createCourse({
+    programId: program.id,
+    programLevelId: level.id,
+    disciplineIds: [discipline.id],
+    isCompulsory: true,
+  });
+  const electives = await Promise.all(
+    [0, 1, 2].map(() =>
+      createCourse({
+        programId: program.id,
+        programLevelId: level.id,
+        disciplineIds: [discipline.id],
+        isCompulsory: false,
+      })
+    )
+  );
+  const window = await createWindow({
+    programId: program.id,
+    disciplineId: discipline.id,
+    sessionId: session.id,
+    openedById: admin.id,
+    status: opts.windowStatus ?? "OPEN",
+    maxSeats: opts.maxSeats ?? null,
+  });
+  return { admin, program, level, discipline, programDiscipline, session, compulsory, electives, window };
+}
+
+/** Adds another discipline + window to an existing program/session (for multi-choice tests) */
+export async function addWindowToFixture(
+  fx: { admin: { id: string }; program: { id: number }; session: { id: number } },
+  opts: { status?: AdmissionWindowStatus; maxSeats?: number | null } = {}
+) {
+  const discipline = await createDiscipline();
+  await linkProgramDiscipline(fx.program.id, discipline.id, 0, 0);
+  const window = await createWindow({
+    programId: fx.program.id,
+    disciplineId: discipline.id,
+    sessionId: fx.session.id,
+    openedById: fx.admin.id,
+    status: opts.status ?? "OPEN",
+    maxSeats: opts.maxSeats ?? null,
+  });
+  return { discipline, window };
+}
+
+// --------------------------------------------
+// Cleanup — deletes ONLY rows carrying this file's TAG
+// --------------------------------------------
+
+export async function cleanupTag(): Promise<void> {
+  const programs = await prisma.program.findMany({
+    where: { code: { startsWith: TAG } },
+    select: { id: true },
+  });
+  const programIds = programs.map((p) => p.id);
+  const disciplines = await prisma.discipline.findMany({
+    where: { code: { startsWith: TAG } },
+    select: { id: true },
+  });
+  const disciplineIds = disciplines.map((d) => d.id);
+  const sessions = await prisma.academicSession.findMany({
+    where: { name: { startsWith: TAG } },
+    select: { id: true },
+  });
+  const sessionIds = sessions.map((s) => s.id);
+  const users = await prisma.user.findMany({
+    where: { email: { startsWith: tagLower } },
+    select: { id: true },
+  });
+  const userIds = users.map((u) => u.id);
+  const students = await prisma.student.findMany({
+    where: {
+      OR: [{ fullName: { startsWith: TAG } }, { userId: { in: userIds } }],
+    },
+    select: { id: true },
+  });
+  const studentIds = students.map((s) => s.id);
+
+  const windows = await prisma.admissionWindow.findMany({
+    where: {
+      OR: [
+        { programId: { in: programIds } },
+        { disciplineId: { in: disciplineIds } },
+        { sessionId: { in: sessionIds } },
+        { openedById: { in: userIds } },
+      ],
+    },
+    select: { id: true },
+  });
+  const windowIds = windows.map((w) => w.id);
+
+  // Applications (cascade: course selections, status history)
+  await prisma.admissionApplication.deleteMany({
+    where: {
+      OR: [{ admissionWindowId: { in: windowIds } }, { studentId: { in: studentIds } }],
+    },
+  });
+  await prisma.profileClaimRequest.deleteMany({
+    where: {
+      OR: [{ targetStudentId: { in: studentIds } }, { claimantUserId: { in: userIds } }],
+    },
+  });
+  await prisma.admissionWindow.deleteMany({ where: { id: { in: windowIds } } });
+  await prisma.course.deleteMany({
+    where: { OR: [{ code: { startsWith: TAG } }, { programId: { in: programIds } }] },
+  });
+  await prisma.section.deleteMany({ where: { disciplineId: { in: disciplineIds } } });
+  // Program delete cascades ProgramLevel + ProgramDiscipline
+  await prisma.program.deleteMany({ where: { id: { in: programIds } } });
+  await prisma.discipline.deleteMany({ where: { id: { in: disciplineIds } } });
+  await prisma.academicSession.deleteMany({ where: { id: { in: sessionIds } } });
+  // Student delete cascades AcademicRecord
+  await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+}

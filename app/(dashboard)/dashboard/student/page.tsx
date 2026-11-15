@@ -4,6 +4,7 @@
 // ============================================
 
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { StudentStatus } from "@prisma/client";
@@ -34,6 +35,15 @@ async function getStudentWithApplications(userId: string) {
       status: true,
       admissionDate: true,
       graduationDate: true,
+      // T086: fields for profile-completion check (mirrors profile/actions.ts computeTabCompletion)
+      fullName: true,
+      dob: true,
+      gender: true,
+      cnic: true,
+      contact: true,
+      guardianName: true,
+      guardianContact: true,
+      _count: { select: { academicRecords: true } },
       admissionApplications: {
         select: {
           id: true,
@@ -51,6 +61,21 @@ async function getStudentWithApplications(userId: string) {
               discipline: { select: { name: true, code: true } },
               session: { select: { name: true } },
             },
+          },
+          // T085: course selections with program level (class) for display
+          courseSelections: {
+            select: {
+              id: true,
+              isCompulsory: true,
+              course: {
+                select: {
+                  name: true,
+                  code: true,
+                  programLevel: { select: { label: true } },
+                },
+              },
+            },
+            orderBy: [{ isCompulsory: "desc" }, { course: { name: "asc" } }],
           },
         },
         orderBy: { preferenceOrder: "asc" },
@@ -70,6 +95,43 @@ async function getStudentWithApplications(userId: string) {
   });
 
   return student;
+}
+
+// T086: Same completeness rule as profile/actions.ts and admissions/page.tsx
+function isStudentProfileComplete(
+  student: NonNullable<Awaited<ReturnType<typeof getStudentWithApplications>>>
+): boolean {
+  return (
+    !!student.fullName &&
+    !!student.dob &&
+    !!student.gender &&
+    !!student.cnic &&
+    !!student.contact &&
+    !!student.guardianName &&
+    !!student.guardianContact &&
+    student._count.academicRecords > 0
+  );
+}
+
+// T086: Banner linking to profile page when profile is incomplete
+function IncompleteProfileBanner() {
+  return (
+    <Alert className="border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950">
+      <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-amber-800 dark:text-amber-300">
+        <span>
+          Your profile is incomplete. Complete your personal, contact, guardian,
+          and academic details before applying for admission.
+        </span>
+        <Link
+          href="/dashboard/student/profile"
+          className="font-medium underline underline-offset-4 hover:no-underline"
+        >
+          Complete Profile
+        </Link>
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 // Render the appropriate view based on student status
@@ -102,6 +164,7 @@ function StudentDashboardContent({
           studentStatus={status}
           applicationDate={applicationDate}
           applications={student.admissionApplications}
+          profileComplete={isStudentProfileComplete(student)}
         />
       );
 
@@ -244,6 +307,11 @@ export default async function StudentDashboardPage() {
 
       {/* Pending claim notification */}
       <PendingClaimBanner />
+
+      {/* T086: Profile-completion banner (only while profile is editable) */}
+      {student?.status === "APPLICANT" && !isStudentProfileComplete(student) && (
+        <IncompleteProfileBanner />
+      )}
 
       {/* Status-based Content */}
       {student ? (

@@ -1,7 +1,7 @@
 /**
  * Contract: Lookup Data Management (US1)
  * Server Actions for Program, Discipline, Course, Section, Session CRUD
- * Location: app/(dashboard)/dashboard/admin/academic/*/actions.ts
+ * Location: app/(dashboard)/dashboard/admin/academic/[entity]/actions.ts
  */
 
 // ============================================
