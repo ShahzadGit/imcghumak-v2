@@ -51,3 +51,5 @@ events.txt
 /deleted(Copied from Claude)
 
 /images
+# Claude Code personal settings
+.claude/settings.local.json
