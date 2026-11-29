@@ -7,11 +7,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 
+// staff: true → also shown to STAFF (004-academic-setup T010; middleware allows STAFF on applications only)
 const admissionsNavItems = [
   { href: "/dashboard/admin/admissions/windows", label: "Windows" },
-  { href: "/dashboard/admin/admissions/applications", label: "Applications" },
+  { href: "/dashboard/admin/admissions/applications", label: "Applications", staff: true },
   { href: "/dashboard/admin/admissions/manual-entry", label: "Manual Entry" },
   { href: "/dashboard/admin/admissions/claims", label: "Claims" },
   { href: "/dashboard/admin/admissions/merit", label: "Merit" },
@@ -23,6 +25,9 @@ export default function AdmissionsLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { data: session } = useSession();
+  const isStaff = session?.user?.role === "STAFF";
+  const items = isStaff ? admissionsNavItems.filter((item) => item.staff) : admissionsNavItems;
 
   return (
     <div className="space-y-6">
@@ -30,7 +35,7 @@ export default function AdmissionsLayout({
         className="flex overflow-x-auto border-b"
         aria-label="Admissions management navigation"
       >
-        {admissionsNavItems.map((item) => {
+        {items.map((item) => {
           const isActive = pathname.startsWith(item.href);
           return (
             <Link

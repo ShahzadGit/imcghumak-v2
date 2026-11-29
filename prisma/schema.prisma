@@ -190,6 +190,9 @@ model User {
   claimReviews  ProfileClaimRequest[]      @relation("ClaimReviews")
   statusChanges ApplicationStatusHistory[] @relation("StatusChanges")
 
+  // 004-academic-setup: audit trail actor (FR-070)
+  auditLogs AuditLog[] @relation("AuditActor")
+
   @@index([role])
   @@index([isActive])
   @@map("users")
@@ -608,6 +611,7 @@ model AcademicSession {
   admissionWindows AdmissionWindow[]
   assessments      Assessment[]
   timetableEntries TimetableEntry[]
+  auditLogs        AuditLog[]
 
   @@index([isActive])
   @@map("academic_sessions")
@@ -980,6 +984,10 @@ model ApplicationCourseSelection {
   applicationId String   @map("application_id")
   courseId      Int      @map("course_id")
   isCompulsory  Boolean  @map("is_compulsory")
+  // 004-academic-setup (FR-017): false = added by Admin/Staff at approval
+  isRequested   Boolean  @default(true) @map("is_requested")
+  // 004-academic-setup (FR-017): the approved combination of an APPROVED application
+  isApproved    Boolean  @default(false) @map("is_approved")
   createdAt     DateTime @default(now()) @map("created_at")
 
   application AdmissionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
@@ -987,6 +995,7 @@ model ApplicationCourseSelection {
 
   @@unique([applicationId, courseId])
   @@index([courseId])
+  @@index([applicationId, isApproved])
   @@map("application_course_selections")
 }
 
@@ -1033,4 +1042,28 @@ model ProfileClaimRequest {
   @@index([targetStudentId])
   @@index([status])
   @@map("profile_claim_requests")
+}
+
+// ============================================
+// 004-academic-setup (T014): AuditLog — who did what and when (FR-070, research D6)
+// Action names are constants in lib/audit.ts; written in the same transaction as the change.
+// ============================================
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    String?  @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  sessionId  Int?     @map("session_id")
+  details    Json?
+  reason     String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor   User?            @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  session AcademicSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

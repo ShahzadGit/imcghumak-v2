@@ -295,6 +295,86 @@ export async function addWindowToFixture(
 }
 
 // --------------------------------------------
+// 004-academic-setup (T003): intake builders
+// --------------------------------------------
+
+/**
+ * APPROVED (or other status) application with course selections: the fixture's compulsory
+ * course plus the given electives. `approved` marks the rows as the approved combination
+ * (default: true when status is APPROVED), matching what the approval actions write.
+ */
+export async function makeApprovedApplication(opts: {
+  studentId: string;
+  windowId: number;
+  compulsoryIds: number[];
+  electiveIds: number[];
+  status?: ApplicationStatus;
+  preferenceOrder?: number;
+  approved?: boolean;
+}) {
+  const status = opts.status ?? "APPROVED";
+  const approved = opts.approved ?? status === "APPROVED";
+  return prisma.admissionApplication.create({
+    data: {
+      studentId: opts.studentId,
+      admissionWindowId: opts.windowId,
+      preferenceOrder: opts.preferenceOrder ?? 1,
+      status,
+      decisionDate: status === "PENDING" ? null : new Date(),
+      courseSelections: {
+        create: [
+          ...opts.compulsoryIds.map((courseId) => ({ courseId, isCompulsory: true, isApproved: approved })),
+          ...opts.electiveIds.map((courseId) => ({ courseId, isCompulsory: false, isApproved: approved })),
+        ],
+      },
+    },
+    include: { courseSelections: true },
+  });
+}
+
+/**
+ * An admission fixture plus `students` ADMITTED students, each with an APPROVED application.
+ * `electiveMix` picks elective indexes per student (cycled), e.g. [[0, 1], [2]].
+ */
+export async function makeIntake(opts: {
+  students: number;
+  electiveMix?: number[][];
+  minElectives?: number;
+  maxElectives?: number;
+}) {
+  const fx = await createAdmissionFixture({
+    minElectives: opts.minElectives ?? 1,
+    maxElectives: opts.maxElectives ?? 2,
+    windowStatus: "CLOSED",
+  });
+  const mix = opts.electiveMix ?? [[0]];
+  const members = [];
+  for (let i = 0; i < opts.students; i++) {
+    const student = await createStudent({ status: "ADMITTED" });
+    const electiveIds = mix[i % mix.length].map((idx) => fx.electives[idx].id);
+    const application = await makeApprovedApplication({
+      studentId: student.id,
+      windowId: fx.window.id,
+      compulsoryIds: [fx.compulsory.id],
+      electiveIds,
+    });
+    members.push({ student, application, electiveIds });
+  }
+  return { ...fx, members };
+}
+
+/** A section in the given level/discipline; the name is tagged so it stays unique. */
+export async function makeSection(opts: { programLevelId: number; disciplineId: number; name?: string }) {
+  return prisma.section.create({
+    data: {
+      programLevelId: opts.programLevelId,
+      disciplineId: opts.disciplineId,
+      name: opts.name ?? tagged(`Section ${uid()}`),
+    },
+  });
+}
+
+// --------------------------------------------
 // Cleanup — deletes ONLY rows carrying this file's TAG
 // --------------------------------------------
 
@@ -339,6 +419,14 @@ export async function cleanupTag(): Promise<void> {
     select: { id: true },
   });
   const windowIds = windows.map((w) => w.id);
+
+  // 004-academic-setup: audit rows and enrollments (registered courses cascade)
+  await prisma.auditLog.deleteMany({
+    where: { OR: [{ actorId: { in: userIds } }, { sessionId: { in: sessionIds } }] },
+  });
+  await prisma.studentEnrollment.deleteMany({
+    where: { OR: [{ studentId: { in: studentIds } }, { sessionId: { in: sessionIds } }] },
+  });
 
   // Applications (cascade: course selections, status history)
   await prisma.admissionApplication.deleteMany({

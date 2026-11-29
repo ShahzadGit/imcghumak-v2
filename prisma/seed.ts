@@ -205,7 +205,76 @@ async function main() {
     console.log("  ⏭ Admission applications skipped (requires AdmissionWindow — Phase 5)");
   }
 
+  await seedApprovedIcsCohort();
+
   console.log("\n✅ Database seed completed successfully!");
+}
+
+// ============================================
+// 004-academic-setup T027: approved, unenrolled HSSC-I ICS cohort for the enrollment screen
+// Needs the HSSC program, ICS discipline, an HSSC/ICS admission window and its courses
+// (entered through the admin academic screens). Idempotent: skipped if the cohort exists.
+// ============================================
+async function seedApprovedIcsCohort() {
+  console.log("\n🎓 Seeding approved ICS cohort (004-academic-setup)...");
+  const PREFIX = "Sample ICS Applicant";
+
+  const window = await prisma.admissionWindow.findFirst({
+    where: { program: { code: "HSSC" }, discipline: { code: "ICS" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, disciplineId: true },
+  });
+  if (!window) {
+    console.log("  ⏭ Skipped: no HSSC/ICS admission window");
+    return;
+  }
+  if (await prisma.student.count({ where: { fullName: { startsWith: PREFIX } } })) {
+    console.log("  ✓ Cohort already exists");
+    return;
+  }
+
+  const courses = await prisma.course.findMany({
+    where: { isActive: true, courseDisciplines: { some: { disciplineId: window.disciplineId } } },
+    select: { id: true, code: true, isCompulsory: true },
+  });
+  const byCode = new Map(courses.map((c) => [c.code, c.id]));
+  const compulsory = courses.filter((c) => c.isCompulsory).map((c) => c.id);
+  const mixes = [
+    ["PHY101", "MTH101", "CS101"],
+    ["STS101", "MTH101", "CS101"],
+  ];
+  if (compulsory.length === 0 || mixes.flat().some((code) => !byCode.has(code))) {
+    console.log("  ⏭ Skipped: ICS courses (PHY101, MTH101, CS101, STS101) not found");
+    return;
+  }
+
+  for (let i = 1; i <= 6; i++) {
+    const electives = mixes[i <= 4 ? 0 : 1].map((code) => byCode.get(code)!);
+    await prisma.student.create({
+      data: {
+        fullName: `${PREFIX} ${i}`,
+        status: "ADMITTED",
+        academicRecords: {
+          create: { degreeName: "Matric", boardName: "FBISE", passingYear: 2026, totalMarks: 1100, marksObtained: 800 + i * 40 },
+        },
+        admissionApplications: {
+          create: {
+            admissionWindowId: window.id,
+            preferenceOrder: 1,
+            status: "APPROVED",
+            decisionDate: new Date(),
+            courseSelections: {
+              create: [
+                ...compulsory.map((courseId) => ({ courseId, isCompulsory: true, isApproved: true })),
+                ...electives.map((courseId) => ({ courseId, isCompulsory: false, isApproved: true })),
+              ],
+            },
+          },
+        },
+      },
+    });
+  }
+  console.log("  ✓ 6 approved ICS applicants (4 × PHY+MTH+CS, 2 × STS+MTH+CS)");
 }
 
 main()

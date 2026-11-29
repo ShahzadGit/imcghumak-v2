@@ -16,6 +16,7 @@ import {
   createStudent,
   createUser,
   daysFromNow,
+  makeApprovedApplication,
 } from "../helpers/factories";
 import {
   getDashboardStats,
@@ -26,6 +27,7 @@ import {
   bulkApprove,
   bulkReject,
   reprocessApplication,
+  getApprovalElectiveOptions,
 } from "@/app/(dashboard)/dashboard/admin/admissions/applications/actions";
 
 import type { ListApplicationsInput } from "@/lib/validations/admin-applications";
@@ -284,5 +286,115 @@ describe("getApplicationDetail", () => {
   it("returns not-found and validates the id", async () => {
     expect(await getApplicationDetail("missing")).toEqual({ success: false, error: "Application not found" });
     expect(await getApplicationDetail("")).toEqual({ success: false, error: "Application ID is required" });
+  });
+});
+
+// ============================================
+// 004-academic-setup T017: approval fixes the elective combination (FR-017, Risk 1)
+// Existing 002 cases above must stay unchanged.
+// ============================================
+describe("approve with electives (004 FR-017)", () => {
+  async function pendingWithSelections(local: Fixture, electiveIdx: number[]) {
+    const s = await createStudent();
+    return makeApprovedApplication({
+      studentId: s.id,
+      windowId: local.window.id,
+      compulsoryIds: [local.compulsory.id],
+      electiveIds: electiveIdx.map((i) => local.electives[i].id),
+      status: "PENDING",
+    });
+  }
+  async function selections(applicationId: string) {
+    return prisma.applicationCourseSelection.findMany({ where: { applicationId }, orderBy: { courseId: "asc" } });
+  }
+
+  it("approving without electiveCourseIds approves the requested courses unchanged", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0, 1]);
+    const r = await approveApplication({ applicationId: app.id });
+    expect(r).toEqual({ success: true, data: { status: "APPROVED", warning: undefined } });
+    const rows = await selections(app.id);
+    expect(rows.every((row) => row.isApproved && row.isRequested)).toBe(true);
+  });
+
+  it("approves an adjusted set: dropped rows unapproved, added rows marked not requested", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0, 1]);
+    const r = await approveApplication({
+      applicationId: app.id,
+      electiveCourseIds: [local.electives[1].id, local.electives[2].id],
+    });
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data.approvedElectives?.map((e) => [e.courseId, e.addedByApprover])).toEqual(
+      expect.arrayContaining([
+        [local.electives[1].id, false],
+        [local.electives[2].id, true],
+      ])
+    );
+    const byCourse = Object.fromEntries((await selections(app.id)).map((row) => [row.courseId, row]));
+    expect(byCourse[local.compulsory.id]).toMatchObject({ isApproved: true, isRequested: true });
+    expect(byCourse[local.electives[0].id]).toMatchObject({ isApproved: false, isRequested: true });
+    expect(byCourse[local.electives[1].id]).toMatchObject({ isApproved: true, isRequested: true });
+    expect(byCourse[local.electives[2].id]).toMatchObject({ isApproved: true, isRequested: false });
+
+    const audit = await prisma.auditLog.findMany({ where: { entityType: "AdmissionApplication", entityId: app.id } });
+    expect(audit.map((a) => a.action)).toContain("APPLICATION_ELECTIVES_APPROVED");
+    expect(await historyFor(app.id)).toMatchObject([{ toStatus: "APPROVED" }]);
+  });
+
+  it("refuses an elective count outside the discipline's min/max and leaves the application PENDING", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0]);
+    const tooMany = await approveApplication({
+      applicationId: app.id,
+      electiveCourseIds: local.electives.map((e) => e.id),
+    });
+    expect(tooMany).toMatchObject({ success: false, code: "VALIDATION" });
+    const none = await approveApplication({ applicationId: app.id, electiveCourseIds: [] });
+    expect(none).toMatchObject({ success: false, code: "VALIDATION" });
+    const db = await prisma.admissionApplication.findUniqueOrThrow({ where: { id: app.id } });
+    expect(db.status).toBe("PENDING");
+  });
+
+  it("refuses a course from another discipline or a compulsory course as an elective", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const other = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0]);
+    expect(
+      await approveApplication({ applicationId: app.id, electiveCourseIds: [other.electives[0].id] })
+    ).toMatchObject({ success: false, code: "VALIDATION" });
+    expect(
+      await approveApplication({ applicationId: app.id, electiveCourseIds: [local.compulsory.id] })
+    ).toMatchObject({ success: false, code: "VALIDATION" });
+  });
+
+  it("lets STAFF approve with electives and forbids FACULTY", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0]);
+    signInAs(await createUser("FACULTY", "faculty"));
+    expect(await approveApplication({ applicationId: app.id })).toMatchObject({ success: false, code: "FORBIDDEN" });
+    signInAs(await createUser("STAFF", "staff"));
+    expect(
+      await approveApplication({ applicationId: app.id, electiveCourseIds: [local.electives[2].id] })
+    ).toMatchObject({ success: true });
+  });
+
+  it("bulk approve marks the requested courses as the approved combination", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [1]);
+    expect((await bulkApprove({ applicationIds: [app.id] })).success).toBe(true);
+    expect((await selections(app.id)).every((row) => row.isApproved)).toBe(true);
+  });
+
+  it("returns the elective options for the approve dialog", async () => {
+    const local = await createAdmissionFixture({ minElectives: 1, maxElectives: 2 });
+    const app = await pendingWithSelections(local, [0, 2]);
+    const r = await getApprovalElectiveOptions(app.id);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data).toMatchObject({ minElectives: 1, maxElectives: 2 });
+    expect(r.data.options.map((o) => o.courseId).sort()).toEqual(local.electives.map((e) => e.id).sort());
+    expect(r.data.requestedIds.sort()).toEqual([local.electives[0].id, local.electives[2].id].sort());
   });
 });

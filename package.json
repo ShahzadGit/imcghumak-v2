@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:unit": "vitest run __tests__/unit"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",

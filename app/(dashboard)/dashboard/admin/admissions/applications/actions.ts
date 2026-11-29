@@ -9,6 +9,15 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/academic-setup/require-permission";
+import {
+  applyApprovedCombination,
+  markRequestedApprovedOps,
+  type ApprovedElective,
+} from "@/lib/academic-setup/approval";
+import { electiveLimits, electiveOptions } from "@/lib/academic-setup/electives";
+import { AUDIT_ACTIONS, writeAudit } from "@/lib/audit";
+import type { ErrorCode } from "@/lib/academic-setup/types";
 import {
   dashboardStatsSchema,
   listApplicationsSchema,
@@ -32,7 +41,7 @@ import {
 
 export type ActionResult<T = void> =
   | { success: true; data: T }
-  | { success: false; error: string };
+  | { success: false; error: string; code?: ErrorCode };
 
 export type ProgramStats = {
   program: { id: number; name: string; code: string };
@@ -855,17 +864,19 @@ export async function getApplicationDetail(
 export async function approveApplication(
   input: ApproveApplicationInput
 ): Promise<
-  ActionResult<{ status: string; warning?: string }>
+  ActionResult<{ status: string; warning?: string; approvedElectives?: ApprovedElective[] }>
 > {
-  const userId = await verifyAdminAccess();
-  if (typeof userId !== "string") return { success: false, error: userId.error };
+  // 004-academic-setup T021: permission module (ADMIN, STAFF — unchanged behaviour)
+  const grant = await requirePermission("application.approveWithElectives");
+  if (!grant.ok) return { success: false, error: grant.error, code: grant.code };
+  const userId = grant.userId;
 
   const parsed = approveApplicationSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: parsed.error.errors[0].message };
+    return { success: false, error: parsed.error.errors[0].message, code: "VALIDATION" };
   }
 
-  const { applicationId, remarks } = parsed.data;
+  const { applicationId, remarks, electiveCourseIds } = parsed.data;
 
   try {
     const app = await prisma.admissionApplication.findUnique({
@@ -876,6 +887,7 @@ export async function approveApplication(
         admissionWindowId: true,
         admissionWindow: {
           select: {
+            sessionId: true,
             maxSeats: true,
             applications: {
               where: { status: "APPROVED" },
@@ -887,7 +899,7 @@ export async function approveApplication(
     });
 
     if (!app) {
-      return { success: false, error: "Application not found" };
+      return { success: false, error: "Application not found", code: "NOT_FOUND" };
     }
 
     // Check seat limit for warning
@@ -902,16 +914,35 @@ export async function approveApplication(
 
     const previousStatus = app.status;
 
-    await prisma.$transaction([
-      prisma.admissionApplication.update({
+    // 004-academic-setup (FR-017): status + history + approved combination + audit, atomically
+    const result = await prisma.$transaction(async (tx) => {
+      let approvedElectives: ApprovedElective[] | undefined;
+      let changed = false;
+      if (electiveCourseIds) {
+        const combination = await applyApprovedCombination(tx, applicationId, electiveCourseIds);
+        if (!combination.ok) return combination;
+        approvedElectives = combination.approvedElectives;
+        changed = combination.changed;
+      } else {
+        await tx.applicationCourseSelection.updateMany({
+          where: { applicationId, isRequested: true },
+          data: { isApproved: true },
+        });
+        await tx.applicationCourseSelection.updateMany({
+          where: { applicationId, isRequested: false },
+          data: { isApproved: false },
+        });
+      }
+
+      await tx.admissionApplication.update({
         where: { id: applicationId },
         data: {
           status: "APPROVED",
           decisionDate: new Date(),
           remarks: remarks || undefined,
         },
-      }),
-      prisma.applicationStatusHistory.create({
+      });
+      await tx.applicationStatusHistory.create({
         data: {
           applicationId,
           fromStatus: previousStatus,
@@ -919,18 +950,97 @@ export async function approveApplication(
           changedById: userId,
           remarks: remarks || null,
         },
-      }),
-    ]);
+      });
+      await writeAudit(tx, {
+        actorId: userId,
+        action: AUDIT_ACTIONS.APPLICATION_ELECTIVES_APPROVED,
+        entityType: "AdmissionApplication",
+        entityId: applicationId,
+        sessionId: app.admissionWindow.sessionId,
+        details: { adjusted: changed, electiveCourseIds: electiveCourseIds ?? null },
+        reason: remarks || null,
+      });
+      return { ok: true as const, approvedElectives };
+    });
+
+    if (!result.ok) {
+      return { success: false, error: result.error, code: "VALIDATION" };
+    }
 
     revalidatePath(REVALIDATE_PATH);
 
     return {
       success: true,
-      data: { status: "APPROVED", warning },
+      data: {
+        status: "APPROVED",
+        warning,
+        ...(result.approvedElectives ? { approvedElectives: result.approvedElectives } : {}),
+      },
     };
   } catch (error) {
     console.error("Error approving application:", error);
     return { success: false, error: "Failed to approve application" };
+  }
+}
+
+// ============================================
+// 004-academic-setup T022: elective options for the approve dialog (FR-017)
+// ============================================
+
+export type ApprovalElectiveOptions = {
+  minElectives: number;
+  maxElectives: number;
+  options: { courseId: number; name: string; code: string }[];
+  requestedIds: number[];
+  approvedIds: number[];
+};
+
+export async function getApprovalElectiveOptions(
+  applicationId: string
+): Promise<ActionResult<ApprovalElectiveOptions>> {
+  const grant = await requirePermission("application.approveWithElectives");
+  if (!grant.ok) return { success: false, error: grant.error, code: grant.code };
+  if (!applicationId) return { success: false, error: "Application ID is required", code: "VALIDATION" };
+
+  try {
+    const app = await prisma.admissionApplication.findUnique({
+      where: { id: applicationId },
+      select: {
+        admissionWindow: { select: { programId: true, disciplineId: true } },
+        courseSelections: {
+          select: {
+            courseId: true,
+            isCompulsory: true,
+            isRequested: true,
+            isApproved: true,
+            course: { select: { programLevelId: true } },
+          },
+        },
+      },
+    });
+    if (!app) return { success: false, error: "Application not found", code: "NOT_FOUND" };
+
+    const levels = [...new Set(app.courseSelections.map((sel) => sel.course.programLevelId))];
+    const { programId, disciplineId } = app.admissionWindow;
+    const limits = await electiveLimits(prisma, programId, disciplineId);
+    const options =
+      levels.length === 1
+        ? await electiveOptions(prisma, { programId, disciplineId, programLevelId: levels[0] })
+        : [];
+    const electives = app.courseSelections.filter((sel) => !sel.isCompulsory);
+
+    return {
+      success: true,
+      data: {
+        ...limits,
+        options: options.map((c) => ({ courseId: c.id, name: c.name, code: c.code })),
+        requestedIds: electives.filter((sel) => sel.isRequested).map((sel) => sel.courseId),
+        approvedIds: electives.filter((sel) => sel.isApproved).map((sel) => sel.courseId),
+      },
+    };
+  } catch (error) {
+    console.error("Error loading elective options:", error);
+    return { success: false, error: "Failed to load elective options" };
   }
 }
 
@@ -1078,6 +1188,8 @@ export async function bulkApprove(
           data: { status: "APPROVED", decisionDate: now, remarks: remarks || undefined },
         })
       ),
+      // 004-academic-setup (FR-017): bulk approves exactly what was requested
+      ...markRequestedApprovedOps(apps.map((app) => app.id)),
       ...apps.map((app) =>
         prisma.applicationStatusHistory.create({
           data: {
@@ -1204,6 +1316,8 @@ export async function reprocessApplication(
           remarks: remarks || undefined,
         },
       }),
+      // 004-academic-setup (FR-017): re-approval approves the requested courses
+      ...(newStatus === "APPROVED" ? markRequestedApprovedOps([applicationId]) : []),
       prisma.applicationStatusHistory.create({
         data: {
           applicationId,

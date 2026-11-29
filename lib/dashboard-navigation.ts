@@ -20,6 +20,7 @@ import {
   UserPlus,
   UserCheck,
   ListOrdered,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import type { Role, StudentStatus } from "@prisma/client";
@@ -69,6 +70,12 @@ const navigationConfig: Record<Role, NavSection[]> = {
           href: "/dashboard/admin/academic/programs",
           icon: School,
           description: "Manage programs, disciplines, courses, sections, and sessions",
+        },
+        {
+          title: "Academic Setup",
+          href: "/dashboard/admin/academic-setup",
+          icon: Layers,
+          description: "Enrollment, sectioning, roll numbers, teachers and timetable",
         },
         {
           title: "Schedule",
@@ -248,6 +255,24 @@ const navigationConfig: Record<Role, NavSection[]> = {
           href: "/dashboard/staff",
           icon: LayoutDashboard,
           description: "Your staff dashboard",
+        },
+      ],
+    },
+    {
+      // 004-academic-setup: STAFF processes applications and runs academic setup (FR-002, FR-017)
+      title: "Academic",
+      items: [
+        {
+          title: "Applications",
+          href: "/dashboard/admin/admissions/applications",
+          icon: FileText,
+          description: "Approve applications and their electives",
+        },
+        {
+          title: "Academic Setup",
+          href: "/dashboard/admin/academic-setup",
+          icon: Layers,
+          description: "Enrollment, sectioning, roll numbers and timetable",
         },
       ],
     },

@@ -70,6 +70,8 @@ export type MyApplicationItem = {
     course: { name: string; code: string };
     isCompulsory: boolean;
   }[];
+  // 004-academic-setup (FR-017): the approved combination, present when status is APPROVED
+  approvedElectives?: { courseId: number; name: string; code: string }[];
 };
 
 // ============================================
@@ -161,7 +163,7 @@ export async function listOpenAdmissions(): Promise<
           select: { programId: true, sessionId: true },
         },
         courseSelections: {
-          where: { isCompulsory: false },
+          where: { isCompulsory: false, isRequested: true }, // 004: ignore approver-added rows
           select: {
             course: { select: { name: true, code: true } },
           },
@@ -560,7 +562,7 @@ export async function submitApplication(
       select: {
         id: true,
         courseSelections: {
-          where: { isCompulsory: false },
+          where: { isCompulsory: false, isRequested: true }, // 004: ignore approver-added rows
           select: { courseId: true },
           orderBy: { courseId: "asc" },
         },
@@ -893,7 +895,7 @@ export async function getExistingElectiveCombos(
       },
       select: {
         courseSelections: {
-          where: { isCompulsory: false },
+          where: { isCompulsory: false, isRequested: true }, // 004: ignore approver-added rows
           select: { courseId: true },
           orderBy: { courseId: "asc" },
         },
@@ -946,7 +948,9 @@ export async function listMyApplications(): Promise<
         courseSelections: {
           select: {
             isCompulsory: true,
-            course: { select: { name: true, code: true } },
+            isRequested: true,
+            isApproved: true,
+            course: { select: { id: true, name: true, code: true } },
           },
           orderBy: [{ isCompulsory: "desc" }, { course: { name: "asc" } }],
         },
@@ -972,10 +976,18 @@ export async function listMyApplications(): Promise<
       isSuperseded:
         app.status === "PENDING" &&
         approvedSessionIds.has(app.admissionWindow.sessionId),
-      courseSelections: app.courseSelections.map((cs) => ({
-        course: cs.course,
-        isCompulsory: cs.isCompulsory,
-      })),
+      // Requested courses (rows added by the approver are not part of the request)
+      courseSelections: app.courseSelections
+        .filter((cs) => cs.isRequested)
+        .map((cs) => ({
+          course: { name: cs.course.name, code: cs.course.code },
+          isCompulsory: cs.isCompulsory,
+        })),
+      ...(app.status === "APPROVED" && {
+        approvedElectives: app.courseSelections
+          .filter((cs) => cs.isApproved && !cs.isCompulsory)
+          .map((cs) => ({ courseId: cs.course.id, name: cs.course.name, code: cs.course.code })),
+      }),
     }));
 
     return { success: true, data };

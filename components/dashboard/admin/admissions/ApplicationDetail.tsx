@@ -59,6 +59,7 @@ import {
   reprocessApplication,
   type ApplicationDetailData,
 } from "@/app/(dashboard)/dashboard/admin/admissions/applications/actions";
+import { ApprovedElectivesEditor, type ElectiveSelection } from "./ApprovedElectivesEditor";
 
 // ============================================
 // Status colors
@@ -99,6 +100,8 @@ export function ApplicationDetail({
 
   // Dialog states
   const [approveOpen, setApproveOpen] = useState(false);
+  // 004-academic-setup (FR-017): elective set chosen in the approve dialog
+  const [electiveSelection, setElectiveSelection] = useState<ElectiveSelection>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reprocessOpen, setReprocessOpen] = useState(false);
 
@@ -115,6 +118,7 @@ export function ApplicationDetail({
       const res = await approveApplication({
         applicationId: selectedChoiceId,
         remarks: remarks || undefined,
+        electiveCourseIds: electiveSelection?.courseIds,
       });
       if (res.success) {
         // Update the local state — mark approved + flag other PENDING as superseded
@@ -591,6 +595,9 @@ export function ApplicationDetail({
               for {app.student.fullName}?
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {approveOpen && (
+            <ApprovedElectivesEditor applicationId={selectedChoiceId} onChange={setElectiveSelection} />
+          )}
           <div className="py-2">
             <Label htmlFor="approve-remarks">Remarks (optional)</Label>
             <Textarea
@@ -603,7 +610,10 @@ export function ApplicationDetail({
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleApprove} disabled={isPending}>
+            <AlertDialogAction
+              onClick={handleApprove}
+              disabled={isPending || (electiveSelection !== null && !electiveSelection.valid)}
+            >
               Approve
             </AlertDialogAction>
           </AlertDialogFooter>

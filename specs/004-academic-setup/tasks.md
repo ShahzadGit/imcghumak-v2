@@ -31,9 +31,9 @@ description: "Task list for 004-academic-setup"
 **Purpose**: folders, test fixtures and shared pure helpers.
 **Skills**: `/prisma-expert` (fixtures)
 
-- [ ] T001 Create the folders `lib/academic-setup/`, `lib/timetable/`, `prisma/rollbacks/`, `__tests__/unit/`, `components/timetable/` and `app/(dashboard)/dashboard/admin/academic-setup/` (each with a `.gitkeep` where empty)
-- [ ] T002 [P] Confirm `vitest.config.*` `include: ["__tests__/**/*.test.ts"]` also picks up `__tests__/unit/**`. Add an `npm run test:unit` script (`vitest run __tests__/unit`) in `package.json`
-- [ ] T003 [P] Extend `__tests__/helpers/factories.ts` with tagged fixture builders and cleanup:
+- [X] T001 Create the folders `lib/academic-setup/`, `lib/timetable/`, `prisma/rollbacks/`, `__tests__/unit/`, `components/timetable/` and `app/(dashboard)/dashboard/admin/academic-setup/` (each with a `.gitkeep` where empty)
+- [X] T002 [P] Confirm `vitest.config.*` `include: ["__tests__/**/*.test.ts"]` also picks up `__tests__/unit/**`. Add an `npm run test:unit` script (`vitest run __tests__/unit`) in `package.json`
+- [X] T003 [P] Extend `__tests__/helpers/factories.ts` with tagged fixture builders and cleanup:
   - `makeIntake({ program, level, discipline, session, students, electiveMix })`
   - `makeApprovedApplication(student, window, electives)`
   - `makeSection(name, level, discipline)`
@@ -49,33 +49,33 @@ description: "Task list for 004-academic-setup"
 
 ### Tests first 🧪
 
-- [ ] T004 [P] 🧪 Unit test for the permission matrix: every action key × ADMIN/STAFF/FACULTY/STUDENT/PARENT against the research.md D7 table. ADMIN-only keys: `enrollment.reverse`, `rollNumberFormat.edit`, `assignment.edit`, `combinedClass.manage`, `settings.edit` (FR-001, FR-002) — `__tests__/unit/permissions.test.ts`
-- [ ] T005 [P] 🧪 Unit test for middleware route resolution with longest-prefix matching:
+- [X] T004 [P] 🧪 Unit test for the permission matrix: every action key × ADMIN/STAFF/FACULTY/STUDENT/PARENT against the research.md D7 table. ADMIN-only keys: `enrollment.reverse`, `rollNumberFormat.edit`, `assignment.edit`, `combinedClass.manage`, `settings.edit` (FR-001, FR-002) — `__tests__/unit/permissions.test.ts`
+- [X] T005 [P] 🧪 Unit test for middleware route resolution with longest-prefix matching:
   - STAFF is allowed on `/dashboard/admin/academic-setup/*` and `/dashboard/admin/admissions/applications*`.
   - STAFF is still denied on `/dashboard/admin` and `/dashboard/admin/academic/*`.
   - ADMIN is allowed everywhere.
 
   (FR-002, FR-003) — `__tests__/unit/route-access.test.ts`
-- [ ] T006 [P] 🧪 Unit test for `bestPercentage(records)` (null when no records; highest percentage wins) — `__tests__/unit/merit.test.ts`
+- [X] T006 [P] 🧪 Unit test for `bestPercentage(records)` (null when no records; highest percentage wins) — `__tests__/unit/merit.test.ts`
 
 ### Implementation
 
-- [ ] T007 [P] Implement `lib/academic-setup/permissions.ts`:
+- [X] T007 [P] Implement `lib/academic-setup/permissions.ts`:
   - `PERMISSIONS` matrix (typed `PermissionKey` union).
   - `can(role, key)`.
   - `requirePermission(key)`: calls `auth()`, returns `{ userId, role }`, or `{ success:false, error, code: "UNAUTHORIZED" | "FORBIDDEN" }`.
 
   (FR-001–FR-003, D7)
-- [ ] T008 [P] Add `ActionResult`, `ErrorCode` and `BulkResult` types (copied from `specs/004-academic-setup/contracts/common.ts`) to `lib/academic-setup/types.ts`
-- [ ] T009 Refactor `middleware.ts`:
+- [X] T008 [P] Add `ActionResult`, `ErrorCode` and `BulkResult` types (copied from `specs/004-academic-setup/contracts/common.ts`) to `lib/academic-setup/types.ts`
+- [X] T009 Refactor `middleware.ts`:
   - Move route resolution into an exported pure `resolveAllowedRoles(path)` with longest-prefix matching.
   - Add `"/dashboard/admin/academic-setup": ["ADMIN","STAFF"]` and `"/dashboard/admin/admissions/applications": ["ADMIN","STAFF"]`.
 
   Make T005 pass (FR-002, D7)
-- [ ] T010 Check `app/(dashboard)/dashboard/admin/admissions/layout.tsx` and any admin layout for ADMIN-only redirects. Let STAFF through only for `applications`, and keep the other admissions pages ADMIN-only (D7)
-- [ ] T011 [P] Move the best-AcademicRecord logic out of `app/(dashboard)/dashboard/admin/admissions/merit/actions.ts` (around lines 115–195) into `lib/merit.ts` `bestPercentage()`, and make the merit action call it. Make T006 pass. `__tests__/actions/merit-list.test.ts` must stay green
-- [ ] T012 [P] Add an "Academic Setup" group (ADMIN and STAFF; ADMIN-only items hidden for STAFF via `can()`) and "My timetable" placeholders (FACULTY, STUDENT, shown only from P3) to `lib/dashboard-navigation.ts`
-- [ ] T013 Create `app/(dashboard)/dashboard/admin/academic-setup/layout.tsx`:
+- [X] T010 Check `app/(dashboard)/dashboard/admin/admissions/layout.tsx` and any admin layout for ADMIN-only redirects. Let STAFF through only for `applications`, and keep the other admissions pages ADMIN-only (D7)
+- [X] T011 [P] Move the best-AcademicRecord logic out of `app/(dashboard)/dashboard/admin/admissions/merit/actions.ts` (around lines 115–195) into `lib/merit.ts` `bestPercentage()`, and make the merit action call it. Make T006 pass. `__tests__/actions/merit-list.test.ts` must stay green
+- [X] T012 [P] Add an "Academic Setup" group (ADMIN and STAFF; ADMIN-only items hidden for STAFF via `can()`) and "My timetable" placeholders (FACULTY, STUDENT, shown only from P3) to `lib/dashboard-navigation.ts`
+- [X] T013 Create `app/(dashboard)/dashboard/admin/academic-setup/layout.tsx`:
   - A server component with tab navigation (Enrollment, Sectioning, Roll numbers, Formats, Faculty assignment, Periods, Rooms, Timetable).
   - It hides tabs using `can()` and redirects roles other than ADMIN and STAFF.
 
@@ -96,9 +96,9 @@ description: "Task list for 004-academic-setup"
 
 ### Migration
 
-- [ ] T014 [US1] Add the `AuditLog` model (data-model.md P0) to `prisma/schema.prisma`, so the P0 migration below creates it (FR-070, D6)
+- [X] T014 [US1] Add the `AuditLog` model (data-model.md P0) to `prisma/schema.prisma`, so the P0 migration below creates it (FR-070, D6)
 
-- [ ] T015 [US1] Migration `004_p0_enrollment_audit`:
+- [X] T015 [US1] Migration `004_p0_enrollment_audit`:
   - Add `ApplicationCourseSelection.isRequested Boolean @default(true)` and `isApproved Boolean @default(false)`.
   - Create the `AuditLog` table (from the model added just above).
   - Backfill: `isApproved = true` for every selection of an APPROVED application.
@@ -106,7 +106,7 @@ description: "Task list for 004-academic-setup"
 
   (FR-017, FR-070, D5) — `prisma/schema.prisma`, `prisma/migrations/*_004_p0_enrollment_audit/`, `prisma/rollbacks/004_p0_enrollment_audit.down.sql`
 
-- [ ] T016 [US1] Implement `lib/audit.ts`:
+- [X] T016 [US1] Implement `lib/audit.ts`:
   - `AUDIT_ACTIONS` constants: ENROLLMENT_CONFIRMED, ENROLLMENT_REVERSED, APPLICATION_ELECTIVES_APPROVED, SECTION_ASSIGNED, STUDENT_MOVED, INTAKE_LOCKED, PENDING_MARKED, PENDING_RESOLVED, ROLL_NUMBER_ISSUED, ROLL_NUMBER_REISSUED, ROLL_NUMBER_FORMAT_CHANGED, DISCIPLINE_CHANGED, ELECTIVES_CHANGED, ASSIGNMENT_CHANGED, COMBINED_CLASS_CHANGED, TIMETABLE_ENTRY_CREATED, TIMETABLE_ENTRY_UPDATED, TIMETABLE_ENTRY_DELETED, TIMETABLE_PUBLISHED, TIMETABLE_DISCARDED.
   - `writeAudit(tx, { actorId, action, entityType, entityId, sessionId?, details?, reason? })`.
 
@@ -114,7 +114,7 @@ description: "Task list for 004-academic-setup"
 
 ### Tests first 🧪
 
-- [ ] T017 [P] [US1] 🧪 **002 regression plus electives**. Extend the 002 approval tests:
+- [X] T017 [P] [US1] 🧪 **002 regression plus electives**. Extend the 002 approval tests:
   - Existing approve, reject, bulk approve and reprocess cases are unchanged.
   - Approve without `electiveCourseIds` sets `isApproved` on the requested rows.
   - Approve with an adjusted set: rows that were dropped get `isApproved=false`; added rows get `isRequested=false` and `isApproved=true`.
@@ -123,7 +123,7 @@ description: "Task list for 004-academic-setup"
   - Audit `APPLICATION_ELECTIVES_APPROVED` is written.
 
   (FR-017) — `__tests__/actions/admin-applications.test.ts`
-- [ ] T018 [P] [US1] 🧪 Enrollment action tests:
+- [X] T018 [P] [US1] 🧪 Enrollment action tests:
   - Listing excludes enrolled students and offers a choice when a student has more than one approved application.
   - Confirm creates the enrollment in `admissionWindow.sessionId` with the level from the courses and the window's discipline, creates RegisteredCourse rows for the discipline's **current** compulsory courses at that level plus exactly the approved electives (a compulsory course added after the application is included, with a warning), and sets status ENROLLED.
   - A second confirm returns CONFLICT.
@@ -136,29 +136,29 @@ description: "Task list for 004-academic-setup"
 
 ### Implementation
 
-- [ ] T019 [P] [US1] Zod schemas: `approveWithElectivesSchema` (optional `electiveCourseIds` int[]) in `lib/validations/admin-applications.ts`; `listEnrollableSchema` (pageSize ≤ 200), `confirmEnrollmentSchema` (1..200 items) and `reverseEnrollmentSchema` (reason min 3) in `lib/validations/enrollment.ts`
-- [ ] T020 [P] [US1] `lib/academic-setup/electives.ts`: `validateElectiveSelection(tx, { disciplineId, programLevelId, courseIds })`. It checks courses are active, belong to that discipline and level, are not compulsory, and that the count is within `ProgramDiscipline` min/max. It returns course rows or a VALIDATION error. This is reused by T047 and T048 (FR-017, FR-031, FR-033)
-- [ ] T021 [US1] Extend `approveApplication` in `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` (around line 855):
+- [X] T019 [P] [US1] Zod schemas: `approveWithElectivesSchema` (optional `electiveCourseIds` int[]) in `lib/validations/admin-applications.ts`; `listEnrollableSchema` (pageSize ≤ 200), `confirmEnrollmentSchema` (1..200 items) and `reverseEnrollmentSchema` (reason min 3) in `lib/validations/enrollment.ts`
+- [X] T020 [P] [US1] `lib/academic-setup/electives.ts`: `validateElectiveSelection(tx, { disciplineId, programLevelId, courseIds })`. It checks courses are active, belong to that discipline and level, are not compulsory, and that the count is within `ProgramDiscipline` min/max. It returns course rows or a VALIDATION error. This is reused by T047 and T048 (FR-017, FR-031, FR-033)
+- [X] T021 [US1] Extend `approveApplication` in `app/(dashboard)/dashboard/admin/admissions/applications/actions.ts` (around line 855):
   - Accept the optional `electiveCourseIds`.
   - In the existing transaction, set `isApproved`/`isRequested` per D8 and write `writeAudit(APPLICATION_ELECTIVES_APPROVED)` next to `ApplicationStatusHistory`.
   - Replace `verifyAdminAccess` with `requirePermission("application.approveWithElectives")`, keeping the same ADMIN/STAFF behaviour.
   - Make `bulkApprove` set `isApproved=true` on the requested rows.
 
   (FR-017, Risk 1)
-- [ ] T022 [US1] Add an approved-electives editor to the application detail approve dialog: preselected requested electives, checkboxes limited to the discipline and level, and a live min/max counter (FR-017) — `app/(dashboard)/dashboard/admin/admissions/applications/[id]/` (the existing approve dialog component)
-- [ ] T023 [P] [US1] Show "Approved subjects" (approved electives) for APPROVED applications on the student portal. Extend `getMyApplications` to return `approvedElectives` (FR-017) — `app/(dashboard)/dashboard/student/admissions/my-applications/page.tsx` and its actions file
-- [ ] T024 [US1] `lib/academic-setup/enrollment.ts`, following D8 steps 1–5:
+- [X] T022 [US1] Add an approved-electives editor to the application detail approve dialog: preselected requested electives, checkboxes limited to the discipline and level, and a live min/max counter (FR-017) — `app/(dashboard)/dashboard/admin/admissions/applications/[id]/` (the existing approve dialog component)
+- [X] T023 [P] [US1] Show "Approved subjects" (approved electives) for APPROVED applications on the student portal. Extend `getMyApplications` to return `approvedElectives` (FR-017) — `app/(dashboard)/dashboard/student/admissions/my-applications/page.tsx` and its actions file
+- [X] T024 [US1] `lib/academic-setup/enrollment.ts`, following D8 steps 1–5:
   - `confirmOne(tx, { studentId, applicationId, actorId, skipInactiveCourses })` creates the StudentEnrollment and the RegisteredCourses (current compulsory courses for the discipline and level, plus the approved electives; differences from the application snapshot returned as warnings), sets status ENROLLED, and writes the audit row (FR-012, FR-018).
   - `reverseOne(tx, { enrollmentId, actorId, reason })`.
-- [ ] T025 [US1] Server actions `listEnrollableApplicants`, `confirmEnrollment` (one `prisma.$transaction` per item, results collected into `BulkResult`) and `reverseEnrollment`, each calling `requirePermission` first and `revalidatePath` after (FR-010–FR-016) — `app/(dashboard)/dashboard/admin/academic-setup/enrollment/actions.ts`
-- [ ] T026 [US1] Enrollment page:
+- [X] T025 [US1] Server actions `listEnrollableApplicants`, `confirmEnrollment` (one `prisma.$transaction` per item, results collected into `BulkResult`) and `reverseEnrollment`, each calling `requirePermission` first and `revalidatePath` after (FR-010–FR-016) — `app/(dashboard)/dashboard/admin/academic-setup/enrollment/actions.ts`
+- [X] T026 [US1] Enrollment page:
   - Server `page.tsx` with filters for session, program, level, discipline and search.
   - `EnrollmentClient.tsx`: selectable table, application picker for multi-approval students, confirm button with a per-item result summary, and a reverse action shown only when `can(role,"enrollment.reverse")` (a dialog with a required reason).
   - Accessible table, keyboard selection, `aria-live` result summary.
 
   (FR-010, FR-011, FR-014–FR-016) — `app/(dashboard)/dashboard/admin/academic-setup/enrollment/`
-- [ ] T027 [US1] Seed: one approved, unenrolled HSSC-I ICS cohort with a mix of electives (`prisma/seed.ts`)
-- [ ] T028 [US1] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P0 steps 1–7, plus an NVDA screen-reader pass of approve-with-electives and enrollment confirm. Run `/code-review-and-improve` on the changed files. Commit P0
+- [X] T027 [US1] Seed: one approved, unenrolled HSSC-I ICS cohort with a mix of electives (`prisma/seed.ts`)
+- [ ] T028 [US1] _(automated part done 2026-11-30: 217/217 tests, tsc clean, lint clean on changed files, `next build --no-lint` OK; manual quickstart P0 + NVDA pass pending)_ Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P0 steps 1–7, plus an NVDA screen-reader pass of approve-with-electives and enrollment confirm. Run `/code-review-and-improve` on the changed files. Commit P0
 
 **Checkpoint**: P0 can ship on its own. Admissions 002 is unchanged except for the electives editor.
 

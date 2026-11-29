@@ -15,7 +15,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -172,7 +171,25 @@ export function MyApplicationsList({
                 {app.status === "REJECTED" && (
                   <Alert variant="destructive">
                     <AlertDescription className="text-sm">
-                      {app.remarks && (
+                      {/* 004-academic-setup (FR-017): approved subjects */}
+                {app.approvedElectives && app.approvedElectives.length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-medium text-muted-foreground mb-1.5">
+                      Approved subjects
+                    </p>
+                    <ul className="flex flex-wrap gap-1.5" aria-label="Approved subjects">
+                      {app.approvedElectives.map((course) => (
+                        <li key={course.courseId}>
+                          <Badge variant="default" className="text-xs font-normal">
+                            {course.name}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {app.remarks && (
                         <>
                           <span className="font-medium">Remarks:</span>{" "}
                           {app.remarks}

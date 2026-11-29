@@ -8,6 +8,8 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { bestRecord as bestAcademicRecord } from "@/lib/merit";
+import { markRequestedApprovedOps } from "@/lib/academic-setup/approval";
 import {
   generateMeritListSchema,
   approveTopNSchema,
@@ -185,31 +187,8 @@ export async function generateMeritList(
 
     // Compute merit percentage for each application
     const entriesWithMerit = applications.map((app) => {
-      // Find best academic record by percentage
-      let bestRecord: {
-        degreeName: string | null;
-        totalMarks: number | null;
-        marksObtained: number | null;
-        percentage: number | null;
-      } | null = null;
-
-      for (const record of app.student.academicRecords) {
-        if (
-          record.totalMarks != null &&
-          record.marksObtained != null &&
-          record.totalMarks > 0
-        ) {
-          const pct = (record.marksObtained / record.totalMarks) * 100;
-          if (!bestRecord || (bestRecord.percentage !== null && pct > bestRecord.percentage)) {
-            bestRecord = {
-              degreeName: record.degreeName,
-              totalMarks: record.totalMarks,
-              marksObtained: record.marksObtained,
-              percentage: pct,
-            };
-          }
-        }
-      }
+      // Best academic record by percentage (shared with roll-number ordering, lib/merit.ts)
+      const bestRecord = bestAcademicRecord(app.student.academicRecords);
 
       return {
         applicationId: app.id,
@@ -409,6 +388,8 @@ export async function approveTopN(
           },
         })
       ),
+      // 004-academic-setup (FR-017): approve the requested courses
+      ...markRequestedApprovedOps(topN),
       ...topN.map((id) =>
         prisma.applicationStatusHistory.create({
           data: {
@@ -504,6 +485,8 @@ export async function meritOverride(
           remarks: remarks || undefined,
         },
       }),
+      // 004-academic-setup (FR-017): approve the requested courses
+      ...(action === "APPROVED" ? markRequestedApprovedOps([applicationId]) : []),
       prisma.applicationStatusHistory.create({
         data: {
           applicationId,

@@ -57,6 +57,12 @@ export type ListApplicationsInput = z.infer<typeof listApplicationsSchema>;
 export const approveApplicationSchema = z.object({
   applicationId: z.string().min(1, "Application ID is required"),
   remarks: z.string().max(1000, "Remarks must not exceed 1000 characters").optional(),
+  // 004-academic-setup (FR-017): omit = approve the requested electives unchanged
+  electiveCourseIds: z
+    .array(z.number().int().positive())
+    .max(20, "Too many electives")
+    .refine((ids) => new Set(ids).size === ids.length, "Each elective can be chosen only once")
+    .optional(),
 });
 
 export type ApproveApplicationInput = z.infer<typeof approveApplicationSchema>;

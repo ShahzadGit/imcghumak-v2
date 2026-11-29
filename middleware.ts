@@ -6,8 +6,8 @@
 // ============================================
 
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
+import { canAccessRoute, type Role } from "@/lib/route-access";
 
 // ============================================
 // T026: Public Routes Configuration
@@ -31,18 +31,9 @@ const AUTH_ROUTES = new Set(["/login", "/signup"]);
 
 // ============================================
 // T028: Role-Based Dashboard Routes
-// Maps dashboard paths to required roles
-// ADMIN can access all dashboards
+// The route → roles map lives in lib/route-access.ts (longest-prefix match,
+// 004-academic-setup T009). ADMIN can access all dashboards.
 // ============================================
-type Role = "ADMIN" | "FACULTY" | "STUDENT" | "STAFF" | "PARENT";
-
-const DASHBOARD_ROLE_MAP: Record<string, Role[]> = {
-  "/dashboard/admin": ["ADMIN"],
-  "/dashboard/faculty": ["ADMIN", "FACULTY"],
-  "/dashboard/student": ["ADMIN", "STUDENT"],
-  "/dashboard/staff": ["ADMIN", "STAFF"],
-  "/dashboard/parent": ["ADMIN", "PARENT"],
-};
 
 // Role to default dashboard mapping
 const ROLE_DASHBOARD_MAP: Record<Role, string> = {
@@ -52,26 +43,6 @@ const ROLE_DASHBOARD_MAP: Record<Role, string> = {
   STAFF: "/dashboard/staff",
   PARENT: "/dashboard/parent",
 };
-
-// ============================================
-// Helper: Check if path starts with any dashboard route
-// ============================================
-function getDashboardRoute(pathname: string): string | null {
-  for (const route of Object.keys(DASHBOARD_ROLE_MAP)) {
-    if (pathname === route || pathname.startsWith(`${route}/`)) {
-      return route;
-    }
-  }
-  return null;
-}
-
-// ============================================
-// Helper: Check if user role can access dashboard
-// ============================================
-function canAccessDashboard(userRole: Role, dashboardRoute: string): boolean {
-  const allowedRoles = DASHBOARD_ROLE_MAP[dashboardRoute];
-  return allowedRoles ? allowedRoles.includes(userRole) : false;
-}
 
 // ============================================
 // T025: Main Middleware Function
@@ -133,13 +104,11 @@ export default auth((request) => {
     }
 
     // Check role-based access for specific dashboard routes
-    const dashboardRoute = getDashboardRoute(pathname);
-    if (dashboardRoute) {
-      if (!canAccessDashboard(userRole, dashboardRoute)) {
-        // User doesn't have permission - redirect to their own dashboard
-        const correctDashboard = ROLE_DASHBOARD_MAP[userRole];
-        return NextResponse.redirect(new URL(correctDashboard, request.url));
-      }
+    // Most specific mapped prefix wins (e.g. STAFF on /dashboard/admin/academic-setup)
+    if (!canAccessRoute(userRole, pathname)) {
+      // User doesn't have permission - redirect to their own dashboard
+      const correctDashboard = ROLE_DASHBOARD_MAP[userRole];
+      return NextResponse.redirect(new URL(correctDashboard, request.url));
     }
 
     return NextResponse.next();
