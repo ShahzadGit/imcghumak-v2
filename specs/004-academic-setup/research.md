@@ -97,7 +97,7 @@ checkClashes(candidates: SlotEntry[], context: SlotEntry[], opts): { clashes: Cl
   - **section** clash: shared section where either group is compulsory;
   - **student** clash: the student sets intersect, reported with a count (elective pairs that share no student are allowed, as in US7-AS4).
   - Entries of the same group never clash with each other, which is the combined-class exemption.
-- **Warnings**: weekly count against `weeklyPeriods`; teacher daily count against the limit; `needsConsecutivePeriods` courses whose same-day entries are not adjacent; room capacity below group size; inactive room.
+- **Warnings**: weekly count against `weeklyPeriods`; teacher daily count against the limit; `needsConsecutivePeriods` courses whose same-day entries are not adjacent; room capacity below group size; inactive room; no teacher; teacher whose user is deactivated (`TEACHER_INACTIVE`, FR-045).
 - **Cost**: about 60 sections × 40 slots ≈ 2,400 entries per session. The sweep is O(E log E), and student intersection runs only on overlapping pairs with set lookups. Measured target: under 50 ms for 2,500 entries in a Vitest benchmark test, well inside SC-006 (1 s).
 - **Live in the UI**: the section page loads a `TimetableContext` once: every DRAFT entry in the session in slim form (teacher, room, sections, times) plus `studentIds` only for groups that share a student with this section's groups. The engine runs in the browser on every drop or edit, with no round-trip.
 - **On save and publish**: the server rebuilds the context inside the same interactive transaction, re-runs the engine, and refuses on any hard clash. Publish checks the **mixed state**: PUBLISHED rows of other groups together with the DRAFT rows being published. Concurrent edits are caught by `updatedAt` optimistic checks per section; a stale save is refused with the current clashes (edge case "two users editing").
@@ -161,7 +161,7 @@ checkClashes(candidates: SlotEntry[], context: SlotEntry[], opts): { clashes: Cl
   2. Session = `admissionWindow.sessionId`.
   3. Level = the single `course.programLevelId` across the approved selections; mixed levels are an error.
   4. Discipline = `admissionWindow.disciplineId`.
-  5. Create the `StudentEnrollment` (unique `[studentId, sessionId]` gives FR-013), create `RegisteredCourse` for every `isApproved` selection whose course is active (inactive ones are returned as warnings), set `Student.status = ENROLLED`, and write the audit row.
+  5. Create the `StudentEnrollment` (unique `[studentId, sessionId]` gives FR-013), create `RegisteredCourse` for the discipline's **current** compulsory courses at that level plus every `isApproved` elective selection whose course is active (inactive ones, and compulsory courses that differ from the application snapshot, are returned as warnings; FR-012), set `Student.status = ENROLLED`, and write the audit row.
 - **Reverse** (ADMIN): allowed only if the enrollment has no `sectionId`, the student has no `rollNumber`, and there are no attendance or results rows. Deletes the RegisteredCourses and the enrollment, and restores `Student.status = ADMITTED`.
 
 ## Out of scope (confirmed)

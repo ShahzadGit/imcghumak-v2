@@ -68,7 +68,7 @@ export type Clash = {
   studentCount?: number;           // for STUDENT
 };
 export type Warning = {
-  kind: "WEEKLY_TARGET" | "TEACHER_DAILY_LIMIT" | "CONSECUTIVE" | "ROOM_CAPACITY" | "ROOM_INACTIVE" | "NO_TEACHER";
+  kind: "WEEKLY_TARGET" | "TEACHER_DAILY_LIMIT" | "CONSECUTIVE" | "ROOM_CAPACITY" | "ROOM_INACTIVE" | "NO_TEACHER" | "TEACHER_INACTIVE"; // TEACHER_INACTIVE: active assignment held by a deactivated user (FR-045)
   message: string;                 // "Physics: 4 of 6"
   entryKeys: string[];
 };
@@ -79,14 +79,14 @@ export type SaveSectionTimetableInput = {
   sessionId: number;
   sectionId: number;
   version: string;                 // from getSectionTimetable
-  entries: { classGroupId: number; day: DayName; periodId: number; roomId: number | null }[];
+  entries: { classGroupId: number; day: DayName; periodId: number; roomId: number }[]; // room required on save (FR-053)
 };
 /**
  * Transaction: reload context → run engine → refuse on any clash (code CLASH, data in error payload) →
  * check every combined group's member period sets cover the time → diff and write DRAFT rows → AuditLog per
  * create/update/delete (TIMETABLE_ENTRY_*).
  * Errors: CLASH, STALE (version mismatch, current clashes returned), PRECONDITION (no shift, inactive room,
- * break period, combined time not available in a member section), VALIDATION.
+ * break period, combined time not available in a member section), VALIDATION (incl. missing room, FR-053).
  */
 export type SaveSectionTimetableOutput = ActionResult<{ version: string; report: ClashReport }>;
 

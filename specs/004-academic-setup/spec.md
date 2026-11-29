@@ -23,6 +23,7 @@ Admission (feature 002) ends with an approved application. There is no step that
 - Q: How do morning and evening sections of the same level get different period times? → A: Admin/Staff define shifts (e.g. Morning, Evening), each linked to a period set. Each section is given a shift, and the program's default shift applies otherwise.
 - Q: Do timetable edits go live immediately or after publishing? → A: The timetable is published per section. Teachers and students see only published entries. Later edits stay as unpublished changes until Admin/Staff publish again, and publishing is blocked while hard clashes remain.
 - Q: Which admission year does a reissued roll number use after a discipline change? → A: The student's original admission year. E.g. 25ICS014 moving to Pre-Medical in 2026 gets the next serial at the end of the 25PREMED series.
+- Q: Post-tasks analysis fixes (defaults applied, 2026-11-29) → A: Every timetable entry needs a room when saved. A default shift per program is recommended, not mandatory (the "No shift" message covers its absence). Printing a view (including save-as-PDF) satisfies export. Roll-number retirement on withdrawal belongs to the withdrawal feature (005). Enrollment registers the discipline's current compulsory courses for the level plus the approved electives. Reversal is also blocked once attendance or results exist.
 - Q: Final consistency check (defaults applied without asking) → A: Enrollment targets the admission window's session (FR-010, FR-012); locking only fixes who is numbered in the first roll-number run (FR-024); changing electives within a discipline is allowed (FR-033); a discipline change mid-session moves the student to the new discipline's unsectioned list; combined classes may span disciplines within one level (FR-043); simultaneous roll-number runs can never issue the same serial; elective or discipline changes trigger clash re-checks (FR-059).
 
 ## User Scenarios & Testing _(mandatory)_
@@ -186,8 +187,8 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 ### Edge Cases
 
 - **Discipline change after roll number issued**: Admin/Staff choose either to keep the existing roll number or to issue a new one at the end of the new discipline's series. A retired number is never reissued.
-- **Student withdraws after roll number issued**: the roll number is retired and never given to anyone else. The gap in the series stays.
-- **Cancelling an enrollment by mistake**: an Admin can reverse an enrollment only while the student has no section and no roll number. After that, the student must go through withdrawal.
+- **Student withdraws after roll number issued**: the roll number is retired and never given to anyone else. The gap in the series stays. Recording the retirement is part of the withdrawal flow (005); this feature already guarantees the number is never reissued.
+- **Cancelling an enrollment by mistake**: an Admin can reverse an enrollment only while the student has no section, no roll number, and no attendance or results. After that, the student must go through withdrawal.
 - **Approved application whose courses have since been deactivated**: enrollment shows a warning listing the missing courses. The user can enroll without them or fix the course list first.
 - **Deleting a section that has students, assignments or timetable entries**: refused, with the reason given.
 - **Admission year for a student admitted directly into a later level** (e.g. a transfer into HSSC-II): YY is the year of the session they were first enrolled in at this college.
@@ -217,7 +218,7 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **FR-013**: A student MUST NOT have more than one enrollment per session.
 - **FR-014**: When a student has more than one approved application, the user MUST choose which one to enroll from.
 - **FR-015**: Bulk confirmation MUST complete or fail for each student separately, and MUST report which ones failed and why.
-- **FR-016**: Admin MUST be able to reverse an enrollment only while the student has no section and no roll number.
+- **FR-016**: Admin MUST be able to reverse an enrollment only while the student has no section, no roll number, and no attendance or results recorded.
 - **FR-017**: When approving an application, Admin/Staff MUST be able to confirm or adjust the elective combination, within the discipline's minimum and maximum electives. The approved combination MUST be visible to the student on their portal from approval onwards.
 - **FR-018**: Enrollment confirmation MUST register exactly the approved combination (compulsory courses plus approved electives), not the originally requested electives if they differ.
 
@@ -251,9 +252,9 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 **Slice 3 – Periods, rooms and timetable**
 
 - **FR-050**: Users MUST be able to create, edit and deactivate period sets: named, ordered periods with start and end times, optional break periods, and the weekdays they apply to. Periods within a set MUST NOT overlap.
-- **FR-051**: Admin/Staff MUST be able to define shifts (e.g. Morning, Evening), each linked to one period set per session. Each program MUST have a default shift. Each section MAY be given its own shift. A section's timetable grid uses its shift's periods, or the program's default shift if it has none.
+- **FR-051**: Admin/Staff MUST be able to define shifts (e.g. Morning, Evening), each linked to one period set per session. Each program SHOULD have a default shift. Each section MAY be given its own shift. A section's timetable grid uses its shift's periods, or the program's default shift if it has none; if neither exists, the "No shift" message applies.
 - **FR-052**: Users MUST be able to create, update and deactivate rooms with: name (unique within a building), building/block, floor, type, capacity and an in-use flag. Room types (classroom, lab, hall by default) MUST be customizable by Admin/Staff. Only rooms in the register MAY be used in the timetable. Rooms used by entries MUST NOT be deleted, only deactivated.
-- **FR-053**: The timetable screen MUST show a section's week as a grid of days against that section's periods, and MUST let users create, edit, move and delete entries (an assigned course or combined class, in a non-break cell, with a room) at any time. Entries are stored records, and every change is clash-checked and audited.
+- **FR-053**: The timetable screen MUST show a section's week as a grid of days against that section's periods, and MUST let users create, edit, move and delete entries (an assigned course or combined class, in a non-break cell, with a room; saving an entry without a room MUST be refused) at any time. Entries are stored records, and every change is clash-checked and audited.
 - **FR-054**: Each timetable entry MUST follow the course's active teacher assignment, so a reassignment shows up on the timetable without re-entering anything.
 - **FR-055**: The system MUST detect, as the user works and again on save, these hard clashes at overlapping clock times, and MUST refuse to save while any remain:
   - the same teacher booked twice, unless it is the same combined class;
@@ -262,9 +263,9 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
   - any single student booked twice.
 - **FR-056**: The system MUST show non-blocking warnings for: a course scheduled more or fewer times than its weekly target; a teacher over the configurable daily period limit; a lab course meant to use consecutive periods but not placed that way; a room whose capacity is smaller than the class size; and a room marked out of use.
 - **FR-057**: Users MUST be able to set a weekly period target per course per program level, and mark a course as needing consecutive (double) periods.
-- **FR-058**: Users MUST be able to view the timetable by section, by teacher and by room, and print or export each view in a print-friendly layout.
+- **FR-058**: Users MUST be able to view the timetable by section, by teacher and by room, and print or export each view in a print-friendly layout. Printing, including the browser's save-as-PDF, satisfies export.
 - **FR-059**: Whenever a change could create clashes elsewhere (a reassignment, a period time change, a room taken out of use, a student's elective or discipline change), the system MUST re-check the affected entries and flag any new clashes.
-- **FR-060**: Faculty MUST see a read-only "My timetable" on their dashboard showing their own weekly classes (course, section(s), room, time) for the active session. Enrolled students MUST see a read-only "My timetable" showing their section's classes, including only the electives they are registered for.
+- **FR-060**: Faculty MUST see a read-only "My timetable" on their dashboard showing their own weekly classes (course, section(s), room, time) for the active session (a timetable built for an upcoming session appears once that session becomes active). Enrolled students MUST see a read-only "My timetable" showing their section's classes, including only the electives they are registered for.
 - **FR-061**: "My timetable" views MUST show only the last published version of each section's timetable, and MUST show an empty-state message ("timetable not published yet") when nothing has been published.
 - **FR-062**: Admin/Staff MUST be able to publish a section's timetable. Publishing MUST be refused while that section has hard clashes. Edits after publishing MUST stay as unpublished changes, clearly marked on the Admin/Staff grid, until published again. Admin/Staff MUST be able to discard unpublished changes and return to the published version.
 
@@ -288,7 +289,7 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **Room** (new): name, building/block, floor, type, capacity, in-use flag.
 - **Room Type** (new): a customizable list (classroom, lab, hall, …).
 - **Timetable Entry** (existing, reshaped): a course or combined class in a period on a day, in a room, tied to the active teacher assignment rather than holding its own copy of the teacher.
-- **Course Schedule Target** (new): weekly period target and "needs consecutive periods" flag for a course at a program level.
+- **Course Schedule Target** (new attributes, stored on Course): weekly period target and "needs consecutive periods" flag for a course at a program level. A course belongs to one program level, so no separate table is needed.
 
 ## Success Criteria _(mandatory)_
 
@@ -330,3 +331,4 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - Fee collection or fee-based admission confirmation.
 - Attendance marking (feature 003).
 - Notifying students or teachers of timetable changes.
+- Student withdrawal, including marking the withdrawn student's roll number as retired (planned with `005-promotion`).

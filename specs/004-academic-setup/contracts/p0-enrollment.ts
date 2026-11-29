@@ -66,7 +66,8 @@ export type ConfirmEnrollmentInput = {
 };
 /**
  * Per item: creates StudentEnrollment (sessionId = window.sessionId, programLevelId from approved courses,
- * disciplineId = window.disciplineId), RegisteredCourse for every isApproved selection, Student.status = ENROLLED,
+ * disciplineId = window.disciplineId), RegisteredCourse for the discipline's CURRENT compulsory courses at that level
+ * plus the isApproved elective selections (differences from the application snapshot returned as warnings), Student.status = ENROLLED,
  * AuditLog ENROLLMENT_CONFIRMED.
  * Item errors: CONFLICT (already enrolled in that session, FR-013), PRECONDITION (application not APPROVED,
  * mixed levels, inactive courses), NOT_FOUND.

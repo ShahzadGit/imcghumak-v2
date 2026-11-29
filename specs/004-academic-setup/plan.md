@@ -40,7 +40,7 @@ No NEEDS CLARIFICATION remain; all are resolved in research.md (D1–D8).
 |---|---|---|---|
 | I Spec-first | Approved, clarified spec before planning | ✅ | spec.md with 10 clarifications, checklist passing, committed a7de48f |
 | II Quality | TDD, automated acceptance tests, coverage ≥ 80% | ✅ | Tests listed per phase below and written before or alongside each action; engine and roll-number logic are pure and unit-tested |
-| III Traceability | ADRs for significant decisions, PHRs | ✅ (pending consent) | 3 ADRs suggested below; PHRs 001–005 under `history/prompts/004-academic-setup/` |
+| III Traceability | ADRs for significant decisions, PHRs | ✅ | ADR-0001–0003 created (see below); PHRs 001–005 under `history/prompts/004-academic-setup/` |
 | IV Principles | Smallest diff, modularity, fail fast | ✅ | 002 is changed only in approve and its schema; pure modules in `lib/`; Zod at every boundary |
 | V Stack | Official stack, new deps justified | ✅ | No new packages |
 | VI Security | Server authz, input validated on client and server, RBAC at middleware and component level | ✅ | `requirePermission` in every action, page guards, middleware longest-prefix map, Zod shared between client and server |
@@ -168,13 +168,11 @@ Coverage target ≥ 80% for `lib/academic-setup/**` and `lib/timetable/**` (Arti
 - Attendance (003): update FR-005 and Dependencies to use `ClassGroup`/`AssignedCourse` and PUBLISHED timetable entries; resume after P2.
 - 005-promotion: build on `Student.rollNumber` (carries forward) and new-session enrollments.
 
-## ADR suggestions (not created; consent required)
+## Architecture Decision Records
 
-📋 Architectural decision detected: **roll-number identity and counter**. The permanent number lives on `Student`, backed by a never-reissued record table and row-locked counters per (year, program, discipline). Document reasoning and tradeoffs? Run `/sp.adr roll-number-identity-and-counter`
-
-📋 Architectural decision detected: **timetable / assignment / combined-class model**. `ClassGroup` is the teaching unit, `AssignedCourse` with `activeKey` is the history, and timetable entries link to groups and periods with no copied teacher. Document reasoning and tradeoffs? Run `/sp.adr timetable-assignment-combined-class-model`
-
-📋 Architectural decision detected: **timetable publish model**. DRAFT and PUBLISHED row sets with the class group as the publish unit, and a mixed-state clash check. Document reasoning and tradeoffs? Run `/sp.adr timetable-publish-model`
+- [ADR-0001: Roll-Number Identity, Allocation Counter and Format Validation](../../history/adr/0001-roll-number-identity-and-counter.md) (D1)
+- [ADR-0002: Class-Group Teaching Unit, Assignment History and Timetable Data Model](../../history/adr/0002-class-group-assignment-and-timetable-model.md) (D2, D3)
+- [ADR-0003: Timetable Publish Model and Clash Enforcement](../../history/adr/0003-timetable-publish-and-clash-enforcement.md) (D3 publish, D4)
 
 ## Complexity Tracking
 
