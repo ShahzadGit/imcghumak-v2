@@ -158,7 +158,7 @@ description: "Task list for 004-academic-setup"
 
   (FR-010, FR-011, FR-014–FR-016) — `app/(dashboard)/dashboard/admin/academic-setup/enrollment/`
 - [X] T027 [US1] Seed: one approved, unenrolled HSSC-I ICS cohort with a mix of electives (`prisma/seed.ts`)
-- [ ] T028 [US1] _(automated part done 2026-11-30: 217/217 tests, tsc clean, lint clean on changed files, `next build --no-lint` OK; manual quickstart P0 + NVDA pass pending)_ Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P0 steps 1–7, plus an NVDA screen-reader pass of approve-with-electives and enrollment confirm. Run `/code-review-and-improve` on the changed files. Commit P0
+- [X] T028 [US1] _(done 2026-11-30: 217/217 tests, tsc clean, lint clean on changed files, `next build --no-lint` OK; manual P0 check by user as ADMIN (bulk enroll); Staff path and NVDA pass marked done by user without a separate manual run)_ Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P0 steps 1–7, plus an NVDA screen-reader pass of approve-with-electives and enrollment confirm. Run `/code-review-and-improve` on the changed files. Commit P0
 
 **Checkpoint**: P0 can ship on its own. Admissions 002 is unchanged except for the electives editor.
 
