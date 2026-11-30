@@ -292,7 +292,7 @@ description: "Task list for 004-academic-setup"
 
   (FR-028, FR-029, US4-AS2) — `app/(dashboard)/dashboard/admin/academic-setup/roll-number-formats/`
 - [X] T048 [US4] _(done: ADP and BS get YY+PROGRAM+DISCIPLINE+SERIAL because they share URD; HSSC keeps the default. Instead of a pre-sectioned cohort, the seed adds 75 enrolled, **unsectioned** HSSC-I ICS students (50 PHY+MTH+CS, 25 STS+MTH+CS) so quickstart P1 steps 1–12 can be run by hand; dev only, idempotent.)_ Seed the default formats (HSSC uses the default) and a sample sectioned and numbered cohort (`prisma/seed.ts`)
-- [ ] T049 [US2] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P1 steps 1–12, plus an NVDA screen-reader pass of the sectioning board and the format editor. Run `/code-review-and-improve`. Commit P1
+- [X] T049 [US2] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P1 steps 1–12, plus an NVDA screen-reader pass of the sectioning board and the format editor. Run `/code-review-and-improve`. Commit P1
 
 **Checkpoint**: every enrolled student can be sectioned and numbered, and numbers are permanent and unique.
 
