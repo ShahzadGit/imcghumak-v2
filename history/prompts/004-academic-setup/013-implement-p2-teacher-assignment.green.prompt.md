@@ -13,7 +13,7 @@ labels: ["academic-setup", "p2", "teacher-assignment", "combined-classes", "migr
 links:
   spec: specs/004-academic-setup/spec.md
   ticket: null
-  adr: history/adr/0002-timetable-assignment-combined-class-model.md
+  adr: history/adr/0002-class-group-assignment-and-timetable-model.md
   pr: null
 files:
  - prisma/schema.prisma
