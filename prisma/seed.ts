@@ -206,6 +206,8 @@ async function main() {
   }
 
   await seedApprovedIcsCohort();
+  await seedRollNumberFormats();
+  if (process.env.NODE_ENV !== "production") await seedEnrolledIcsIntake();
 
   console.log("\n✅ Database seed completed successfully!");
 }
@@ -275,6 +277,97 @@ async function seedApprovedIcsCohort() {
     });
   }
   console.log("  ✓ 6 approved ICS applicants (4 × PHY+MTH+CS, 2 × STS+MTH+CS)");
+}
+
+// ============================================
+// 004-academic-setup T048: roll-number formats (FR-028)
+// HSSC keeps the default (YY + discipline + serial). ADP and BS share discipline codes (e.g. URD),
+// so they include the program code to stay duplicate-proof. Existing rows are never changed.
+// ============================================
+async function seedRollNumberFormats() {
+  console.log("\n🔢 Seeding roll-number formats (004-academic-setup)...");
+  for (const code of ["ADP", "BS"]) {
+    const program = await prisma.program.findUnique({ where: { code }, select: { id: true, rollNumberFormat: true } });
+    if (!program) continue;
+    if (program.rollNumberFormat) {
+      console.log(`  ✓ ${code} format already set`);
+      continue;
+    }
+    await prisma.rollNumberFormat.create({
+      data: { programId: program.id, tokens: ["YY", "PROGRAM", "DISCIPLINE", "SERIAL"], separator: "", serialWidth: 3, startSerial: 1 },
+    });
+    console.log(`  ✓ ${code}: YY + PROGRAM + DISCIPLINE + SERIAL`);
+  }
+  console.log("  ✓ HSSC uses the default (YY + DISCIPLINE + SERIAL)");
+}
+
+// ============================================
+// 004-academic-setup T048: an enrolled, unsectioned HSSC-I ICS intake for quickstart P1
+// 75 students: 50 × PHY+MTH+CS, 25 × STS+MTH+CS, with varied marks for merit ordering.
+// Development only; idempotent (skipped if the sample students exist).
+// ============================================
+async function seedEnrolledIcsIntake() {
+  console.log("\n🏫 Seeding enrolled ICS intake for sectioning (004-academic-setup)...");
+  const PREFIX = "Sample ICS Student";
+  if (await prisma.student.count({ where: { fullName: { startsWith: PREFIX } } })) {
+    console.log("  ✓ Intake already exists");
+    return;
+  }
+  const window = await prisma.admissionWindow.findFirst({
+    where: { program: { code: "HSSC" }, discipline: { code: "ICS" } },
+    orderBy: { createdAt: "desc" },
+    select: { sessionId: true, disciplineId: true },
+  });
+  if (!window) {
+    console.log("  ⏭ Skipped: no HSSC/ICS admission window");
+    return;
+  }
+  const courses = await prisma.course.findMany({
+    where: { isActive: true, courseDisciplines: { some: { disciplineId: window.disciplineId } } },
+    select: { id: true, code: true, isCompulsory: true, programLevelId: true },
+  });
+  const byCode = new Map(courses.map((c) => [c.code, c]));
+  const mixes = [
+    ["PHY101", "MTH101", "CS101"],
+    ["STS101", "MTH101", "CS101"],
+  ];
+  const compulsory = courses.filter((c) => c.isCompulsory);
+  if (compulsory.length === 0 || mixes.flat().some((code) => !byCode.has(code))) {
+    console.log("  ⏭ Skipped: ICS courses (PHY101, MTH101, CS101, STS101) not found");
+    return;
+  }
+  const programLevelId = compulsory[0].programLevelId;
+
+  for (let i = 1; i <= 75; i++) {
+    const electives = mixes[i <= 50 ? 0 : 1].map((code) => byCode.get(code)!.id);
+    await prisma.student.create({
+      data: {
+        fullName: `${PREFIX} ${String(i).padStart(2, "0")}`,
+        status: "ENROLLED",
+        admissionDate: new Date(),
+        academicRecords: {
+          create: {
+            degreeName: "Matric",
+            boardName: "FBISE",
+            passingYear: 2026,
+            totalMarks: 1100,
+            marksObtained: 600 + ((i * 37) % 450),
+          },
+        },
+        enrollments: {
+          create: {
+            programLevelId,
+            disciplineId: window.disciplineId,
+            sessionId: window.sessionId,
+            registeredCourses: {
+              create: [...compulsory.map((c) => c.id), ...electives].map((courseId) => ({ courseId })),
+            },
+          },
+        },
+      },
+    });
+  }
+  console.log("  ✓ 75 enrolled ICS students (50 × PHY+MTH+CS, 25 × STS+MTH+CS), unsectioned");
 }
 
 main()

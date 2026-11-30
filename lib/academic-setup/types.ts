@@ -28,3 +28,14 @@ export type BulkResult<TKey = string> = {
 export function fail(error: string, code: ErrorCode): { success: false; error: string; code: ErrorCode } {
   return { success: false, error, code };
 }
+
+/** Expected failure thrown inside a transaction; the action turns it into an ActionResult. */
+export class SetupError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string
+  ) {
+    super(message);
+    this.name = "SetupError";
+  }
+}

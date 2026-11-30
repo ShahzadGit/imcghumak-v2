@@ -5,6 +5,7 @@
 
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -58,6 +59,8 @@ async function verifyAdminAccess(): Promise<string | { error: string }> {
   return session.user.id;
 }
 
+const SECTION_NAME_TAKEN = "A section with this name already exists (section names are unique across the institution)";
+
 // ============================================
 // T032: Create Section
 // ============================================
@@ -90,14 +93,10 @@ export async function createSection(
       return { success: false, error: "Discipline not found" };
     }
 
-    // Check uniqueness (programLevelId + disciplineId + name)
-    const existing = await prisma.section.findUnique({
-      where: {
-        programLevelId_disciplineId_name: { programLevelId, disciplineId, name },
-      },
-    });
+    // Section names are unique across the institution (004 FR-020)
+    const existing = await prisma.section.findUnique({ where: { name } });
     if (existing) {
-      return { success: false, error: "A section with this name already exists for this level and discipline" };
+      return { success: false, error: SECTION_NAME_TAKEN };
     }
 
     const section = await prisma.section.create({
@@ -107,6 +106,9 @@ export async function createSection(
     revalidatePath("/dashboard/admin/academic/sections");
     return { success: true, data: { id: section.id } };
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { success: false, error: SECTION_NAME_TAKEN };
+    }
     console.error("Error creating section:", error);
     return { success: false, error: "Failed to create section" };
   }
@@ -139,17 +141,9 @@ export async function updateSection(
 
     // Check name uniqueness if changing
     if (name && name !== existing.name) {
-      const conflict = await prisma.section.findUnique({
-        where: {
-          programLevelId_disciplineId_name: {
-            programLevelId: existing.programLevelId,
-            disciplineId: existing.disciplineId,
-            name,
-          },
-        },
-      });
+      const conflict = await prisma.section.findUnique({ where: { name } });
       if (conflict) {
-        return { success: false, error: "A section with this name already exists for this level and discipline" };
+        return { success: false, error: SECTION_NAME_TAKEN };
       }
     }
 
@@ -164,6 +158,9 @@ export async function updateSection(
     revalidatePath("/dashboard/admin/academic/sections");
     return { success: true, data: { id } };
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { success: false, error: SECTION_NAME_TAKEN };
+    }
     console.error("Error updating section:", error);
     return { success: false, error: "Failed to update section" };
   }

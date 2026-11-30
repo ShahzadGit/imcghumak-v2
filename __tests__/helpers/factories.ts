@@ -374,6 +374,50 @@ export async function makeSection(opts: { programLevelId: number; disciplineId: 
   });
 }
 
+/**
+ * 004 P1: an intake whose students are already ENROLLED (compulsory + electives registered),
+ * unsectioned and unnumbered. `marks[i]` sets student i's marks obtained out of 1100 (merit order);
+ * `names[i]` sets their full name (alphabetical order). Names are always tagged.
+ */
+export async function makeEnrolledIntake(opts: {
+  students: number;
+  electiveMix?: number[][];
+  marks?: number[];
+  names?: string[];
+  minElectives?: number;
+  maxElectives?: number;
+}) {
+  const intake = await makeIntake({
+    students: 0,
+    minElectives: opts.minElectives,
+    maxElectives: opts.maxElectives,
+  });
+  const mix = opts.electiveMix ?? [[0]];
+  const members = [];
+  for (let i = 0; i < opts.students; i++) {
+    const student = await createStudent({
+      status: "ENROLLED",
+      fullName: tagged(opts.names?.[i] ?? `Student ${uid()}`),
+      marks: { obtained: opts.marks?.[i] ?? 800, total: 1100 },
+    });
+    const electiveIds = mix[i % mix.length].map((idx) => intake.electives[idx].id);
+    const enrollment = await prisma.studentEnrollment.create({
+      data: {
+        studentId: student.id,
+        programLevelId: intake.level.id,
+        disciplineId: intake.discipline.id,
+        sessionId: intake.session.id,
+        registeredCourses: {
+          create: [intake.compulsory.id, ...electiveIds].map((courseId) => ({ courseId })),
+        },
+      },
+    });
+    members.push({ student, enrollment, electiveIds });
+  }
+  const key = { sessionId: intake.session.id, programLevelId: intake.level.id, disciplineId: intake.discipline.id };
+  return { ...intake, members, key };
+}
+
 // --------------------------------------------
 // Cleanup — deletes ONLY rows carrying this file's TAG
 // --------------------------------------------
@@ -424,6 +468,23 @@ export async function cleanupTag(): Promise<void> {
   await prisma.auditLog.deleteMany({
     where: { OR: [{ actorId: { in: userIds } }, { sessionId: { in: sessionIds } }] },
   });
+  // 004 P1: roll numbers (Restrict on student/program/discipline), counters, locks
+  await prisma.rollNumberRecord.deleteMany({
+    where: {
+      OR: [
+        { studentId: { in: studentIds } },
+        { programId: { in: programIds } },
+        { disciplineId: { in: disciplineIds } },
+      ],
+    },
+  });
+  await prisma.rollNumberCounter.deleteMany({
+    where: { OR: [{ programId: { in: programIds } }, { disciplineId: { in: disciplineIds } }] },
+  });
+  await prisma.sectioningLock.deleteMany({
+    where: { OR: [{ sessionId: { in: sessionIds } }, { disciplineId: { in: disciplineIds } }] },
+  });
+  // Enrollments (registered courses and pending placements cascade)
   await prisma.studentEnrollment.deleteMany({
     where: { OR: [{ studentId: { in: studentIds } }, { sessionId: { in: sessionIds } }] },
   });

@@ -293,24 +293,30 @@ describe("Courses + CourseDiscipline", () => {
 });
 
 describe("Sections", () => {
-  it("creates a section, rejects duplicate name for same level+discipline, updates and deactivates", async () => {
+  it("creates a section, rejects a name used anywhere (004 FR-020), updates and deactivates", async () => {
     const program = await createProgram();
     const d = await createDiscipline();
-    const input = { programLevelId: program.levels[0].id, disciplineId: d.id, name: "A" };
+    const name = `${TAG.slice(0, 7)}A`;
+    const input = { programLevelId: program.levels[0].id, disciplineId: d.id, name };
+    const taken = {
+      success: false,
+      error: "A section with this name already exists (section names are unique across the institution)",
+    };
 
     const r = await createSection(input);
     expect(r.success).toBe(true);
     if (!r.success) return;
 
-    expect(await createSection(input)).toEqual({
-      success: false,
-      error: "A section with this name already exists for this level and discipline",
-    });
+    expect(await createSection(input)).toEqual(taken);
+    // Names are global: a different level is refused too
+    expect(await createSection({ ...input, programLevelId: program.levels[1].id })).toEqual(taken);
 
-    // Same name on a different level is allowed
-    expect((await createSection({ ...input, programLevelId: program.levels[1].id })).success).toBe(true);
+    const other = await createSection({ ...input, name: `${TAG.slice(0, 7)}C` });
+    expect(other.success).toBe(true);
+    if (!other.success) return;
+    expect(await updateSection({ id: other.data.id, name })).toEqual(taken);
 
-    expect((await updateSection({ id: r.data.id, name: "B" })).success).toBe(true);
+    expect((await updateSection({ id: r.data.id, name: `${TAG.slice(0, 7)}B` })).success).toBe(true);
     expect(await toggleSectionActive({ id: r.data.id })).toEqual({ success: true, data: { id: r.data.id, isActive: false } });
   });
 

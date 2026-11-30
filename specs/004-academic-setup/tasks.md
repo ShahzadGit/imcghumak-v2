@@ -177,8 +177,8 @@ description: "Task list for 004-academic-setup"
 
 ### Migration (shared by US2–US4)
 
-- [ ] T029 [US2] Preflight script that lists duplicate `Section.name` values and roll-number collisions across students, and exits non-zero if there are any. With `--fix-section-names` (run only after reviewing the report), it renames each duplicate to `{DISCIPLINECODE}-{name}`, adding `-2`, `-3` if still taken, and prints the old → new mapping for the PR (FR-020) — `prisma/scripts/preflight-004-p1.ts`
-- [ ] T030 [US2] Migration `004_p1_roll_numbers`:
+- [X] T029 [US2] Preflight script that lists duplicate `Section.name` values and roll-number collisions across students, and exits non-zero if there are any. With `--fix-section-names` (run only after reviewing the report), it renames each duplicate to `{DISCIPLINECODE}-{name}`, adding `-2`, `-3` if still taken, and prints the old → new mapping for the PR (FR-020) — `prisma/scripts/preflight-004-p1.ts`
+- [X] T030 [US2] Migration `004_p1_roll_numbers`:
   - Schema changes:
     - `Student.rollNumber String? @unique`;
     - `RollNumberRecord`, `RollNumberCounter`, `RollNumberFormat`, `SectioningLock` and `PendingPlacement`, plus the `PlacementKind` enum;
@@ -192,7 +192,7 @@ description: "Task list for 004-academic-setup"
 
 ### Tests first 🧪
 
-- [ ] T031 [P] [US4] 🧪 Unit tests for `renderRollNumber` and `validateFormat`:
+- [X] T031 [P] [US4] 🧪 Unit tests for `renderRollNumber` and `validateFormat`:
   - Every token order and separator renders correctly; serialWidth 2–6 pads correctly.
   - Missing SERIAL, YY or DISCIPLINE is refused; a repeated token is refused; width out of range is refused.
   - **ADP and BS both use `CS` without PROGRAM**: refused, and the error names the program and code.
@@ -200,7 +200,7 @@ description: "Task list for 004-academic-setup"
   - The default format applies when there is no row.
 
   (FR-028, FR-029) — `__tests__/unit/roll-number-format.test.ts`
-- [ ] T032 [P] [US3] 🧪 Roll-number integration tests:
+- [X] T032 [P] [US3] 🧪 Roll-number integration tests:
   - Generating before the lock gives PRECONDITION.
   - ALPHABETICAL and MERIT order (ties alphabetical); serials run across all sections of the intake.
   - Pending and unsectioned students are skipped and listed.
@@ -211,7 +211,7 @@ description: "Task list for 004-academic-setup"
   - Changing a format leaves issued numbers unchanged.
 
   (FR-025–FR-032, SC-003) — `__tests__/actions/roll-numbers.test.ts`
-- [ ] T033 [P] [US2] 🧪 Sectioning integration tests:
+- [X] T033 [P] [US2] 🧪 Sectioning integration tests:
   - The board groups students by combination with counts.
   - COMBINATION, FIRST_N (merit/alphabetical) and PICK assign to existing or new sections.
   - A duplicate section name gives CONFLICT.
@@ -222,22 +222,22 @@ description: "Task list for 004-academic-setup"
   - Electives change keeps section and roll number and updates RegisteredCourse.
 
   (FR-020–FR-024, FR-023a, FR-033) — `__tests__/actions/sectioning.test.ts`
-- [ ] T034 [P] [US2] 🧪 Guard tests: STAFF is allowed for sectioning, roll-number generation, formats view and discipline change; STAFF gets FORBIDDEN on `saveRollNumberFormat` (FR-002, FR-003) — `__tests__/actions/sectioning.test.ts` and `__tests__/actions/roll-numbers.test.ts`
+- [X] T034 [P] [US2] 🧪 Guard tests: STAFF is allowed for sectioning, roll-number generation, formats view and discipline change; STAFF gets FORBIDDEN on `saveRollNumberFormat` (FR-002, FR-003) — `__tests__/actions/sectioning.test.ts` and `__tests__/actions/roll-numbers.test.ts`
 
 ### Shared pure logic
 
-- [ ] T035 [P] [US2] `lib/academic-setup/combinations.ts`: `combinationKey(electiveCodes[])` (sorted and joined with "+"), and `groupByCombination(enrollments)` (FR-021)
-- [ ] T036 [P] [US4] `lib/academic-setup/roll-number.ts` (pure part): `renderRollNumber(format, { yy, programCode, disciplineCode, serial })`, `DEFAULT_FORMAT`, and `validateFormat(format, others, disciplineCodesByProgram)`. Make T031 pass (FR-028, FR-029, D1)
-- [ ] T037 [US3] `lib/academic-setup/roll-number.ts` (database part):
+- [X] T035 [P] [US2] `lib/academic-setup/combinations.ts`: `combinationKey(electiveCodes[])` (sorted and joined with "+"), and `groupByCombination(enrollments)` (FR-021)
+- [X] T036 [P] [US4] `lib/academic-setup/roll-number.ts` (pure part): `renderRollNumber(format, { yy, programCode, disciplineCode, serial })`, `DEFAULT_FORMAT`, and `validateFormat(format, others, disciplineCodesByProgram)`. Make T031 pass (FR-028, FR-029, D1)
+- [X] T037 [US3] _(done: allocation is one `INSERT … ON CONFLICT DO UPDATE … RETURNING` instead of Prisma upsert + P2002 retry — a P2002 inside an interactive transaction aborts it, and the native statement cannot race. Runs also lock the intake's `sectioning_locks` row FOR UPDATE before reading candidates, so two full runs never number a student twice.)_ `lib/academic-setup/roll-number.ts` (database part):
   - `allocateSerials(tx, { admissionYear, programId, disciplineId, count, startSerial })` uses `upsert … update: { lastSerial: { increment: count } }` and returns `[first, last]`, retrying once on P2002 at create.
   - `admissionYearFor(tx, studentId)` returns the start year of the first enrollment's session.
 
   (FR-026, FR-032, D1)
-- [ ] T038 [P] [US2] Zod schemas: `intakeKeySchema`, `studentSelectionSchema` (a union over mode), `sectionAssignmentSchema`, `moveStudentsSchema`, `markPendingSchema` (reason min 3) and `changeElectivesSchema` in `lib/validations/sectioning.ts`; `generateRollNumbersSchema`, `rollNumberFormatSchema` and `changeDisciplineSchema` in `lib/validations/roll-number.ts`
+- [X] T038 [P] [US2] Zod schemas: `intakeKeySchema`, `studentSelectionSchema` (a union over mode), `sectionAssignmentSchema`, `moveStudentsSchema`, `markPendingSchema` (reason min 3) and `changeElectivesSchema` in `lib/validations/sectioning.ts`; `generateRollNumbersSchema`, `rollNumberFormatSchema` and `changeDisciplineSchema` in `lib/validations/roll-number.ts`
 
 ### User Story 2: Bulk sectioning (P1)
 
-- [ ] T039 [US2] Sectioning actions:
+- [X] T039 [US2] Sectioning actions:
   - `getSectioningBoard`.
   - `previewSectionAssignment` / `applySectionAssignment` (new section names globally unique; P2002 maps to CONFLICT).
   - `moveStudents` (same level and discipline only).
@@ -245,7 +245,7 @@ description: "Task list for 004-academic-setup"
   - `markPending` / `resolvePending`.
 
   Section assignment automatically resolves SECTION pending; each action writes audit rows (FR-020–FR-024, FR-023a, FR-070) — `app/(dashboard)/dashboard/admin/academic-setup/sectioning/actions.ts`
-- [ ] T040 [US2] Sectioning page:
+- [X] T040 [US2] Sectioning page:
   - `page.tsx`: intake picker (session, level, discipline).
   - `SectioningBoard.tsx`:
     - unsectioned combination groups with counts;
@@ -256,11 +256,11 @@ description: "Task list for 004-academic-setup"
   - Keyboard-operable selection and `aria-live` counts (no drag and drop required).
 
   (FR-021–FR-024, FR-023a) — `app/(dashboard)/dashboard/admin/academic-setup/sectioning/`
-- [ ] T041 [US2] `changeElectives` action (validates via `validateElectiveSelection`; RegisteredCourse rows DROPPED or re-activated; section and roll number unchanged; audit ELECTIVES_CHANGED), and a `ChangeElectivesDialog.tsx` reachable from the sectioning board student row (FR-033) — `app/(dashboard)/dashboard/admin/academic-setup/students/`
+- [X] T041 [US2] `changeElectives` action (validates via `validateElectiveSelection`; RegisteredCourse rows DROPPED or re-activated; section and roll number unchanged; audit ELECTIVES_CHANGED), and a `ChangeElectivesDialog.tsx` reachable from the sectioning board student row (FR-033) — `app/(dashboard)/dashboard/admin/academic-setup/students/`
 
 ### User Story 3: Permanent roll numbers (P1)
 
-- [ ] T042 [US3] Roll-number actions `previewRollNumbers` and `generateRollNumbers`, in one transaction:
+- [X] T042 [US3] Roll-number actions `previewRollNumbers` and `generateRollNumbers`, in one transaction:
   1. Check the lock.
   2. Order students by `bestPercentage` (from `lib/merit.ts`) or by name.
   3. Group them by `(admissionYear, programId, disciplineId)`.
@@ -270,8 +270,8 @@ description: "Task list for 004-academic-setup"
   7. Write audit ROLL_NUMBER_ISSUED.
 
   P2002 maps to CONFLICT "Roll number collision, retry". Make T032 pass (FR-025–FR-027, FR-032) — `app/(dashboard)/dashboard/admin/academic-setup/roll-numbers/actions.ts`
-- [ ] T043 [US3] Roll-numbers page: intake picker, lock status, order choice, preview table (roll number, name, section), skipped list with reasons, a Generate button, and an issued list with search (FR-025, US3-AS8) — `app/(dashboard)/dashboard/admin/academic-setup/roll-numbers/page.tsx`
-- [ ] T044 [US3] `changeDiscipline` action:
+- [X] T043 [US3] Roll-numbers page: intake picker, lock status, order choice, preview table (roll number, name, section), skipped list with reasons, a Generate button, and an issued list with search (FR-025, US3-AS8) — `app/(dashboard)/dashboard/admin/academic-setup/roll-numbers/page.tsx`
+- [X] T044 [US3] `changeDiscipline` action:
   - RegisteredCourse rows are switched per contract P1.
   - `disciplineId` is updated and `sectionId` set to null.
   - With REISSUE, the old record is retired (`retiredAt`, retireReason DISCIPLINE_CHANGE) and a new serial is allocated in the new scope with the original admission year.
@@ -279,19 +279,19 @@ description: "Task list for 004-academic-setup"
   - `newClashCount` returns 0 until P3 wires in the engine (T121).
 
   (FR-031, FR-032) — `app/(dashboard)/dashboard/admin/academic-setup/students/actions.ts`
-- [ ] T045 [US3] `ChangeDisciplineDialog.tsx`: new discipline, electives with a min/max counter, a KEEP/REISSUE radio with an explanation, and a required reason (FR-031) — `app/(dashboard)/dashboard/admin/academic-setup/students/ChangeDisciplineDialog.tsx`
+- [X] T045 [US3] `ChangeDisciplineDialog.tsx`: new discipline, electives with a min/max counter, a KEEP/REISSUE radio with an explanation, and a required reason (FR-031) — `app/(dashboard)/dashboard/admin/academic-setup/students/ChangeDisciplineDialog.tsx`
 
 ### User Story 4: Roll-number format per program (P2)
 
-- [ ] T046 [US4] Format actions `listRollNumberFormats` (view: ADMIN and STAFF), `previewRollNumberFormat` (pure) and `saveRollNumberFormat` (ADMIN only; uses `validateFormat` against every other program's format; PRECONDITION when numbers are issued and `acknowledgeIssued` is not set; audit ROLL_NUMBER_FORMAT_CHANGED) (FR-028–FR-030) — `app/(dashboard)/dashboard/admin/academic-setup/roll-number-formats/actions.ts`
-- [ ] T047 [US4] Formats page plus `FormatEditor.tsx`:
+- [X] T046 [US4] Format actions `listRollNumberFormats` (view: ADMIN and STAFF), `previewRollNumberFormat` (pure) and `saveRollNumberFormat` (ADMIN only; uses `validateFormat` against every other program's format; PRECONDITION when numbers are issued and `acknowledgeIssued` is not set; audit ROLL_NUMBER_FORMAT_CHANGED) (FR-028–FR-030) — `app/(dashboard)/dashboard/admin/academic-setup/roll-number-formats/actions.ts`
+- [X] T047 [US4] Formats page plus `FormatEditor.tsx`:
   - Reorderable token list using up/down buttons (keyboard accessible), separator select, width and start inputs.
   - **Live preview** runs `renderRollNumber` and `validateFormat` on the client.
   - Problems are shown inline.
   - The page is read-only for STAFF.
 
   (FR-028, FR-029, US4-AS2) — `app/(dashboard)/dashboard/admin/academic-setup/roll-number-formats/`
-- [ ] T048 [US4] Seed the default formats (HSSC uses the default) and a sample sectioned and numbered cohort (`prisma/seed.ts`)
+- [X] T048 [US4] _(done: ADP and BS get YY+PROGRAM+DISCIPLINE+SERIAL because they share URD; HSSC keeps the default. Instead of a pre-sectioned cohort, the seed adds 75 enrolled, **unsectioned** HSSC-I ICS students (50 PHY+MTH+CS, 25 STS+MTH+CS) so quickstart P1 steps 1–12 can be run by hand; dev only, idempotent.)_ Seed the default formats (HSSC uses the default) and a sample sectioned and numbered cohort (`prisma/seed.ts`)
 - [ ] T049 [US2] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P1 steps 1–12, plus an NVDA screen-reader pass of the sectioning board and the format editor. Run `/code-review-and-improve`. Commit P1
 
 **Checkpoint**: every enrolled student can be sectioned and numbered, and numbers are permanent and unique.

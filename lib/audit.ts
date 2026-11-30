@@ -13,6 +13,7 @@ export const AUDIT_ACTIONS = {
   SECTION_ASSIGNED: "SECTION_ASSIGNED",
   STUDENT_MOVED: "STUDENT_MOVED",
   INTAKE_LOCKED: "INTAKE_LOCKED",
+  INTAKE_UNLOCKED: "INTAKE_UNLOCKED",
   PENDING_MARKED: "PENDING_MARKED",
   PENDING_RESOLVED: "PENDING_RESOLVED",
   ROLL_NUMBER_ISSUED: "ROLL_NUMBER_ISSUED",
@@ -53,5 +54,21 @@ export async function writeAudit(tx: Prisma.TransactionClient, entry: AuditEntry
       details: entry.details,
       reason: entry.reason ?? null,
     },
+  });
+}
+
+/** Records several audit rows in one statement (bulk actions such as roll-number generation). */
+export async function writeAudits(tx: Prisma.TransactionClient, entries: readonly AuditEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  await tx.auditLog.createMany({
+    data: entries.map((entry) => ({
+      actorId: entry.actorId,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: String(entry.entityId),
+      sessionId: entry.sessionId ?? null,
+      details: entry.details,
+      reason: entry.reason ?? null,
+    })),
   });
 }

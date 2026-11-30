@@ -146,6 +146,12 @@ enum AssignmentStatus {
 // T213: Day Enum
 // Days of the week for timetable
 // ============================================
+// 004-academic-setup P1: what a pending placement is waiting for (FR-023a)
+enum PlacementKind {
+  SECTION
+  ROLL_NUMBER
+}
+
 enum Day {
   MONDAY
   TUESDAY
@@ -314,6 +320,8 @@ model Student {
 
   // T119: Academic identity (permanent, not per-session)
   boardOrUniReg String? @unique @map("board_or_uni_reg")
+  // 004-academic-setup P1: current permanent roll number (research D1, FR-027)
+  rollNumber    String? @unique @map("roll_number")
 
   // T120: Lifecycle date fields
   admissionDate  DateTime? @map("admission_date")
@@ -330,6 +338,7 @@ model Student {
   admissionApplications AdmissionApplication[]
   academicRecords       AcademicRecord[]
   profileClaimRequests  ProfileClaimRequest[]
+  rollNumberRecords     RollNumberRecord[]
 
   // T121: Indexes
   @@index([parentId])
@@ -484,12 +493,14 @@ model Program {
   createdAt                 DateTime     @default(now()) @map("created_at")
   updatedAt                 DateTime     @updatedAt @map("updated_at")
 
-  levels           ProgramLevel[]
-  disciplines      ProgramDiscipline[]
-  courses          Course[]
-  admissionWindows AdmissionWindow[]
-  events           Event[]
-  announcements    Announcement[]
+  levels            ProgramLevel[]
+  disciplines       ProgramDiscipline[]
+  courses           Course[]
+  admissionWindows  AdmissionWindow[]
+  events            Event[]
+  announcements     Announcement[]
+  rollNumberFormat  RollNumberFormat?
+  rollNumberRecords RollNumberRecord[]
 
   @@map("programs")
 }
@@ -539,6 +550,7 @@ model Discipline {
   courseDisciplines CourseDiscipline[]
   enrollments       StudentEnrollment[]
   admissionWindows  AdmissionWindow[]
+  rollNumberRecords RollNumberRecord[]
 
   @@map("disciplines")
 }
@@ -574,7 +586,7 @@ model Section {
   id             Int      @id @default(autoincrement())
   programLevelId Int      @map("program_level_id")
   disciplineId   Int      @map("discipline_id")
-  name           String // "A", "B", "C"
+  name           String   @unique // globally unique (FR-020)
   isActive       Boolean  @default(true) @map("is_active")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
@@ -586,7 +598,6 @@ model Section {
   timetableEntries TimetableEntry[]
   assessments      Assessment[]
 
-  @@unique([programLevelId, disciplineId, name])
   @@index([programLevelId])
   @@index([disciplineId])
   @@map("sections")
@@ -646,6 +657,7 @@ model StudentEnrollment {
   registeredCourses RegisteredCourse[]
   monthlyAttendance MonthlyAttendance[]
   results           Result[]
+  pendingPlacements PendingPlacement[]
 
   @@unique([studentId, sessionId])
   @@unique([rollNumber, sessionId])
@@ -1066,4 +1078,93 @@ model AuditLog {
   @@index([actorId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ============================================
+// 004-academic-setup P1: roll numbers, sectioning lock, pending list (research D1, FR-020–FR-032)
+// ============================================
+
+/// Every roll number ever issued. Retired rows stay, so a number is never reissued (FR-027).
+model RollNumberRecord {
+  id            Int       @id @default(autoincrement())
+  rollNumber    String    @unique @map("roll_number")
+  studentId     String    @map("student_id")
+  admissionYear Int?      @map("admission_year") // null for legacy
+  programId     Int?      @map("program_id")
+  disciplineId  Int?      @map("discipline_id")
+  serial        Int?
+  isLegacy      Boolean   @default(false) @map("is_legacy")
+  issuedAt      DateTime  @default(now()) @map("issued_at")
+  issuedById    String?   @map("issued_by_id")
+  retiredAt     DateTime? @map("retired_at")
+  retireReason  String?   @map("retire_reason") // "DISCIPLINE_CHANGE" | "WITHDRAWN" | ...
+
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  program    Program?    @relation(fields: [programId], references: [id], onDelete: Restrict)
+  discipline Discipline? @relation(fields: [disciplineId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@index([admissionYear, programId, disciplineId])
+  @@map("roll_number_records")
+}
+
+/// Highest serial issued per (admission year, program, discipline). Gaps are never refilled (FR-032).
+model RollNumberCounter {
+  id            Int      @id @default(autoincrement())
+  admissionYear Int      @map("admission_year")
+  programId     Int      @map("program_id")
+  disciplineId  Int      @map("discipline_id")
+  lastSerial    Int      @default(0) @map("last_serial")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([admissionYear, programId, disciplineId])
+  @@map("roll_number_counters")
+}
+
+/// Per-program roll-number template; no row = default YY+DISCIPLINE+SERIAL (FR-028)
+model RollNumberFormat {
+  id          Int      @id @default(autoincrement())
+  programId   Int      @unique @map("program_id")
+  tokens      Json // ordered, each once: "YY" | "PROGRAM" | "DISCIPLINE" | "SERIAL"
+  separator   String   @default("")
+  serialWidth Int      @default(3) @map("serial_width")
+  startSerial Int      @default(1) @map("start_serial")
+  updatedById String?  @map("updated_by_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@map("roll_number_formats")
+}
+
+/// Sectioning lock per intake: unlocked → locked → numbered (firstRunAt) (FR-024)
+model SectioningLock {
+  id             Int       @id @default(autoincrement())
+  sessionId      Int       @map("session_id")
+  programLevelId Int       @map("program_level_id")
+  disciplineId   Int       @map("discipline_id")
+  lockedById     String?   @map("locked_by_id")
+  lockedAt       DateTime  @default(now()) @map("locked_at")
+  firstRunAt     DateTime? @map("first_run_at")
+
+  @@unique([sessionId, programLevelId, disciplineId])
+  @@map("sectioning_locks")
+}
+
+/// A student held back from sectioning or numbering, with a remark (FR-023a)
+model PendingPlacement {
+  id           Int           @id @default(autoincrement())
+  enrollmentId String        @map("enrollment_id")
+  kind         PlacementKind
+  reason       String        @db.Text
+  openKey      String?       @unique @map("open_key") // "{enrollmentId}:{kind}" while open, null when resolved
+  createdById  String?       @map("created_by_id")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  resolvedAt   DateTime?     @map("resolved_at")
+  resolvedById String?       @map("resolved_by_id")
+
+  enrollment StudentEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+  @@map("pending_placements")
 }
