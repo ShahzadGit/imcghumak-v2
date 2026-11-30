@@ -591,12 +591,13 @@ model Section {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  programLevel     ProgramLevel        @relation(fields: [programLevelId], references: [id], onDelete: Cascade)
-  discipline       Discipline          @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
-  enrollments      StudentEnrollment[]
-  assignedCourses  AssignedCourse[]
-  timetableEntries TimetableEntry[]
-  assessments      Assessment[]
+  programLevel       ProgramLevel        @relation(fields: [programLevelId], references: [id], onDelete: Cascade)
+  discipline         Discipline          @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+  enrollments        StudentEnrollment[]
+  assignedCourses    AssignedCourse[]
+  timetableEntries   TimetableEntry[]
+  assessments        Assessment[]
+  classGroupSections ClassGroupSection[]
 
   @@index([programLevelId])
   @@index([disciplineId])
@@ -623,6 +624,7 @@ model AcademicSession {
   assessments      Assessment[]
   timetableEntries TimetableEntry[]
   auditLogs        AuditLog[]
+  classGroups      ClassGroup[]
 
   @@index([isActive])
   @@map("academic_sessions")
@@ -673,16 +675,19 @@ model StudentEnrollment {
 // Courses tied to program level, optionally discipline-specific
 // ============================================
 model Course {
-  id             Int      @id @default(autoincrement())
-  name           String // "English-I", "Physics", "Data Structures"
-  code           String   @unique // "ENG101", "PHY201"
-  programId      Int      @map("program_id")
-  programLevelId Int      @map("program_level_id")
-  creditHours    Int?     @map("credit_hours")
-  isCompulsory   Boolean  @default(false) @map("is_compulsory")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id                      Int      @id @default(autoincrement())
+  name                    String // "English-I", "Physics", "Data Structures"
+  code                    String   @unique // "ENG101", "PHY201"
+  programId               Int      @map("program_id")
+  programLevelId          Int      @map("program_level_id")
+  creditHours             Int?     @map("credit_hours")
+  isCompulsory            Boolean  @default(false) @map("is_compulsory")
+  isActive                Boolean  @default(true) @map("is_active")
+  // FR-057 schedule target (periods per week) and lab flag, used for teacher load (P2) and warnings (P3)
+  weeklyPeriods           Int?     @map("weekly_periods")
+  needsConsecutivePeriods Boolean  @default(false) @map("needs_consecutive_periods")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
 
   program      Program      @relation(fields: [programId], references: [id], onDelete: Restrict)
   programLevel ProgramLevel @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
@@ -696,6 +701,7 @@ model Course {
   assignedCourses   AssignedCourse[]
   assessments       Assessment[]
   timetableEntries  TimetableEntry[]
+  classGroups       ClassGroup[]
 
   @@index([programId])
   @@index([programLevelId])
@@ -764,6 +770,55 @@ model RegisteredCourse {
 // Faculty-to-course-section assignment per session
 // Tracks who teaches what, where, and when
 // ============================================
+// ============================================
+// 004-academic-setup P2: class groups and academic settings (research D2)
+// A ClassGroup is the teaching unit: one course, one session, one or more sections.
+// A normal class has one section; a combined class (isCombined) has two or more.
+// ============================================
+
+model ClassGroup {
+  id         Int      @id @default(autoincrement())
+  courseId   Int      @map("course_id")
+  sessionId  Int      @map("session_id")
+  name       String? // e.g. "Statistics (ICS-A + ICS-B)"
+  isCombined Boolean  @default(false) @map("is_combined")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  course          Course              @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  session         AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  sections        ClassGroupSection[]
+  assignedCourses AssignedCourse[]
+
+  @@index([courseId, sessionId])
+  @@map("class_groups")
+}
+
+model ClassGroupSection {
+  id           Int @id @default(autoincrement())
+  classGroupId Int @map("class_group_id")
+  sectionId    Int @map("section_id")
+  courseId     Int @map("course_id") // copy, for the uniqueness below
+  sessionId    Int @map("session_id") // copy
+
+  classGroup ClassGroup @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
+  section    Section    @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([courseId, sectionId, sessionId]) // one group per course-section per session
+  @@index([classGroupId])
+  @@index([sectionId])
+  @@map("class_group_sections")
+}
+
+/// Single row (id = 1): teacher load limits (FR-044)
+model AcademicSettings {
+  id                       Int @id @default(1)
+  maxTeacherPeriodsPerWeek Int @default(30) @map("max_teacher_periods_per_week")
+  maxTeacherPeriodsPerDay  Int @default(6) @map("max_teacher_periods_per_day")
+
+  @@map("academic_settings")
+}
+
 model AssignedCourse {
   id             Int              @id @default(autoincrement())
   facultyId      String           @map("faculty_id")
@@ -774,6 +829,9 @@ model AssignedCourse {
   status         AssignmentStatus @default(ACTIVE)
   assignedAt     DateTime         @default(now()) @map("assigned_at")
   unassignedAt   DateTime?        @map("unassigned_at")
+  classGroupId   Int?             @map("class_group_id")
+  // "{courseId}:{sectionId}:{sessionId}" while ACTIVE, null otherwise: at most one ACTIVE teacher per course-section (FR-041, D2)
+  activeKey      String?          @unique @map("active_key")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
@@ -782,10 +840,12 @@ model AssignedCourse {
   programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
   section      Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  classGroup   ClassGroup?     @relation(fields: [classGroupId], references: [id], onDelete: SetNull)
 
   monthlyAttendance MonthlyAttendance[]
 
-  @@unique([facultyId, courseId, sectionId, sessionId])
+  @@index([facultyId, sessionId])
+  @@index([classGroupId])
   @@index([courseId])
   @@index([programLevelId])
   @@index([sectionId])

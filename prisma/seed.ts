@@ -208,6 +208,7 @@ async function main() {
   await seedApprovedIcsCohort();
   await seedRollNumberFormats();
   if (process.env.NODE_ENV !== "production") await seedEnrolledIcsIntake();
+  if (process.env.NODE_ENV !== "production") await seedTeacherAssignments();
 
   console.log("\n✅ Database seed completed successfully!");
 }
@@ -368,6 +369,158 @@ async function seedEnrolledIcsIntake() {
     });
   }
   console.log("  ✓ 75 enrolled ICS students (50 × PHY+MTH+CS, 25 × STS+MTH+CS), unsectioned");
+}
+
+// ============================================
+// 004-academic-setup T057: teachers, weekly targets and assignments for quickstart P2
+// Development only; idempotent. Assignments need the ICS intake to be sectioned first (quickstart P1);
+// if it is not, only the teachers and targets are seeded — re-run the seed after sectioning.
+// ============================================
+async function seedTeacherAssignments() {
+  console.log("\n👩‍🏫 Seeding teachers and assignments (004-academic-setup P2)...");
+
+  // 1. Weekly targets (FR-057); never overwrite a value already set
+  const targets: Record<string, { weeklyPeriods: number; lab?: boolean }> = {
+    ENG101: { weeklyPeriods: 4 },
+    URD101: { weeklyPeriods: 4 },
+    IST101: { weeklyPeriods: 2 },
+    PHY101: { weeklyPeriods: 6, lab: true },
+    MTH101: { weeklyPeriods: 6 },
+    CS101: { weeklyPeriods: 6, lab: true },
+    STS101: { weeklyPeriods: 6 },
+  };
+  for (const [code, t] of Object.entries(targets)) {
+    await prisma.course.updateMany({
+      where: { code, weeklyPeriods: null },
+      data: { weeklyPeriods: t.weeklyPeriods, needsConsecutivePeriods: t.lab ?? false },
+    });
+  }
+  console.log("  ✓ Weekly targets on the ICS courses (PHY101 and CS101 marked as labs)");
+
+  // 2. Teachers (FACULTY users with a faculty profile)
+  const teachers = [
+    { key: "ENG", email: "teacher.english@imcghumak.edu.pk", name: "Sample Teacher (English)" },
+    { key: "IST", email: "teacher.islamiat@imcghumak.edu.pk", name: "Sample Teacher (Islamiat)" },
+    { key: "PHY", email: "teacher.physics@imcghumak.edu.pk", name: "Sample Teacher (Physics)" },
+    { key: "MTH", email: "teacher.maths@imcghumak.edu.pk", name: "Sample Teacher (Maths)" },
+    { key: "CS", email: "teacher.computer@imcghumak.edu.pk", name: "Sample Teacher (Computer)" },
+  ];
+  const facultyIdByKey = new Map<string, string>();
+  for (const t of teachers) {
+    const user =
+      (await prisma.user.findUnique({ where: { email: t.email } })) ??
+      (await prisma.user.create({
+        data: {
+          email: t.email,
+          name: t.name,
+          password: await hashPassword("Faculty@123"),
+          role: "FACULTY",
+          isActive: true,
+          emailVerified: new Date(),
+        },
+      }));
+    const faculty =
+      (await prisma.faculty.findUnique({ where: { userId: user.id } })) ??
+      (await prisma.faculty.create({ data: { userId: user.id } }));
+    facultyIdByKey.set(t.key, faculty.id);
+  }
+  // The existing test faculty account gets a profile too, so it can be picked in the grid
+  const testFaculty = await prisma.user.findUnique({ where: { email: "faculty@imcghumak.edu.pk" } });
+  if (testFaculty && !(await prisma.faculty.findUnique({ where: { userId: testFaculty.id } }))) {
+    await prisma.faculty.create({ data: { userId: testFaculty.id } });
+  }
+  console.log(`  ✓ ${teachers.length} sample teachers (password Faculty@123)`);
+
+  // 3. Assignments for the sectioned ICS intake
+  const window = await prisma.admissionWindow.findFirst({
+    where: { program: { code: "HSSC" }, discipline: { code: "ICS" } },
+    orderBy: { createdAt: "desc" },
+    select: { sessionId: true, disciplineId: true },
+  });
+  if (!window) {
+    console.log("  ⏭ Assignments skipped: no HSSC/ICS admission window");
+    return;
+  }
+  const { sessionId, disciplineId } = window;
+  if (await prisma.assignedCourse.count({ where: { sessionId, section: { disciplineId } } })) {
+    console.log("  ✓ ICS assignments already exist");
+    return;
+  }
+  const sections = await prisma.section.findMany({
+    where: { disciplineId, isActive: true, enrollments: { some: { sessionId } } },
+    select: { id: true, name: true, programLevelId: true },
+    orderBy: { name: "asc" },
+  });
+  if (sections.length === 0) {
+    console.log("  ⏭ Assignments skipped: section the ICS intake first (quickstart P1), then run the seed again");
+    return;
+  }
+  const programLevelId = sections[0].programLevelId;
+  const teacherFor: Record<string, string> = {
+    ENG101: "ENG",
+    URD101: "ENG",
+    IST101: "IST",
+    PHY101: "PHY",
+    MTH101: "MTH",
+    STS101: "MTH",
+    CS101: "CS",
+  };
+  const courses = await prisma.course.findMany({
+    where: {
+      code: { in: Object.keys(teacherFor) },
+      programLevelId,
+      isActive: true,
+      courseDisciplines: { some: { disciplineId } },
+    },
+    select: { id: true, code: true, name: true },
+  });
+  const levelSections = sections.filter((s) => s.programLevelId === programLevelId);
+  // One combined class: Statistics for the first two sections (FR-043)
+  const combinedSections = levelSections.length >= 2 ? levelSections.slice(0, 2) : [];
+
+  let created = 0;
+  for (const course of courses) {
+    const facultyId = facultyIdByKey.get(teacherFor[course.code])!;
+    const units =
+      course.code === "STS101" && combinedSections.length === 2
+        ? [
+            combinedSections,
+            ...levelSections.filter((s) => !combinedSections.includes(s)).map((s) => [s]),
+          ]
+        : levelSections.map((s) => [s]);
+    for (const unit of units) {
+      const isCombined = unit.length >= 2;
+      await prisma.classGroup.create({
+        data: {
+          courseId: course.id,
+          sessionId,
+          isCombined,
+          name: isCombined ? `${course.name} (${unit.map((s) => s.name).sort().join(" + ")})` : null,
+          sections: {
+            create: unit.map((s) => ({ sectionId: s.id, courseId: course.id, sessionId })),
+          },
+          assignedCourses: {
+            create: unit.map((s) => ({
+              facultyId,
+              courseId: course.id,
+              programLevelId,
+              sectionId: s.id,
+              sessionId,
+              status: "ACTIVE" as const,
+              activeKey: `${course.id}:${s.id}:${sessionId}`,
+            })),
+          },
+        },
+      });
+      created += unit.length;
+    }
+  }
+  console.log(
+    `  ✓ ${created} course-section assignments across ${levelSections.length} ICS section(s)` +
+      (combinedSections.length === 2
+        ? `; STS101 combined for ${combinedSections.map((s) => s.name).join(" + ")}`
+        : "; no combined class (needs 2 sections)")
+  );
 }
 
 main()

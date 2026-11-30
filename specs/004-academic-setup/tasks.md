@@ -311,7 +311,7 @@ description: "Task list for 004-academic-setup"
 
 ### Migration
 
-- [ ] T050 [US5] Migration `004_p2_class_groups`:
+- [X] T050 [US5] Migration `004_p2_class_groups`:
   - Schema changes:
     - `ClassGroup` and `ClassGroupSection @@unique([courseId, sectionId, sessionId])`;
     - `AssignedCourse.classGroupId Int?` and `activeKey String? @unique`;
@@ -327,7 +327,7 @@ description: "Task list for 004-academic-setup"
 
 ### Tests first 🧪
 
-- [ ] T051 [P] [US5] 🧪 Assignment integration tests:
+- [X] T051 [P] [US5] 🧪 Assignment integration tests:
   - Assigning creates a single-section group if missing.
   - X→Y marks X TRANSFERRED with `unassignedAt`; Y→X is **allowed**.
   - **Race**: two `assignTeacher` on one course-section via `Promise.all` leave exactly one ACTIVE.
@@ -338,19 +338,19 @@ description: "Task list for 004-academic-setup"
   - STAFF gets FORBIDDEN on every edit and is allowed on `getAssignmentGrid`/history.
 
   (FR-040–FR-045) — `__tests__/actions/faculty-assignment.test.ts`
-- [ ] T052 [P] [US5] 🧪 Unit test for derived group members: compulsory courses take all active enrollments of the member sections; electives take only ACTIVE RegisteredCourse rows (D2) — `__tests__/unit/group-members.test.ts`
+- [X] T052 [P] [US5] 🧪 Unit test for derived group members: compulsory courses take all active enrollments of the member sections; electives take only ACTIVE RegisteredCourse rows (D2) — `__tests__/unit/group-members.test.ts`
 
 ### Implementation
 
-- [ ] T053 [P] [US5] Zod schemas `assignTeacherSchema`, `unassignTeacherSchema`, `createCombinedClassSchema` (sectionIds min 2), `updateCombinedClassSchema`, `academicSettingsSchema` and `courseScheduleTargetSchema` in `lib/validations/assignment.ts`
-- [ ] T054 [P] [US5] `lib/academic-setup/class-groups.ts`:
+- [X] T053 [P] [US5] Zod schemas `assignTeacherSchema`, `unassignTeacherSchema`, `createCombinedClassSchema` (sectionIds min 2), `updateCombinedClassSchema`, `academicSettingsSchema` and `courseScheduleTargetSchema` in `lib/validations/assignment.ts`
+- [X] T054 [P] [US5] `lib/academic-setup/class-groups.ts`:
   - `ensureGroup(tx, courseId, sectionId, sessionId)`.
   - `groupMembers(tx, groupId)` (derived, D2) and its pure helper.
   - `activeKey(courseId, sectionId, sessionId)`.
   - `teacherLoad(tx, sessionId)` (planned from `weeklyPeriods`, combined counted once; scheduled added in P3).
 
   Make T052 pass
-- [ ] T055 [US5] Assignment actions:
+- [X] T055 [US5] Assignment actions:
   - `getAssignmentGrid` (assignment.view).
   - `assignTeacher` in one transaction: old rows become TRANSFERRED with activeKey null, new ACTIVE rows are created for every member section, and audit ASSIGNMENT_CHANGED is written; P2002 is retried once.
   - `unassignTeacher` and `getAssignmentHistory`.
@@ -358,7 +358,7 @@ description: "Task list for 004-academic-setup"
   - `updateAcademicSettings` (settings.edit) and `setCourseScheduleTarget` (ADMIN and STAFF).
 
   (FR-040–FR-045, FR-057) — `app/(dashboard)/dashboard/admin/academic-setup/faculty-assignment/actions.ts`
-- [ ] T056 [US5] Faculty-assignment page:
+- [X] T056 [US5] Faculty-assignment page:
   - Server `page.tsx` that redirects roles other than ADMIN and STAFF, and renders STAFF read-only.
   - `AssignmentGrid.tsx`:
     - a sections × courses grid (`role="grid"`, arrow keys) with a teacher combobox per cell (active faculty only);
@@ -370,8 +370,13 @@ description: "Task list for 004-academic-setup"
   - Settings and course-target forms.
 
   (FR-040–FR-045, FR-057, SC-004) — `app/(dashboard)/dashboard/admin/academic-setup/faculty-assignment/`
-- [ ] T057 [US5] Seed: faculty assignments for the sample cohort, one combined class, and `weeklyPeriods` on the sample courses (`prisma/seed.ts`)
-- [ ] T058 [US5] Update `specs/003-attendance/spec.md` FR-005 and Dependencies to use `ClassGroup`/`AssignedCourse` (activeKey) and PUBLISHED timetable entries, and note that it is unblocked after P2 (SC-009)
+- [X] T057 [US5] Seed: faculty assignments for the sample cohort, one combined class, and `weeklyPeriods` on the sample courses (`prisma/seed.ts`)
+- [X] T058 [US5] Update `specs/003-attendance/spec.md` FR-005 and Dependencies to use `ClassGroup`/`AssignedCourse` (activeKey) and PUBLISHED timetable entries, and note that it is unblocked after P2 (SC-009)
+  > Implementation notes (P2):
+  > - T055: every change row-locks the touched sections (sorted) before writing, so concurrent assignments run one after another; `activeKey` stays the database backstop, and P2002/P2034 is retried once. Combining refuses (CONFLICT) a section that is already in another combined class with sections outside the request.
+  > - T056: the teacher picker lives in a per-cell dialog (Radix Select), opened with Enter from the arrow-key grid, rather than a combobox inside each cell. That avoids two competing keyboard models in one cell. `droppedDraftEntries` is 0 until timetable entries exist (P3).
+  > - T057: assignments are seeded only for ICS sections that already have students. On an unsectioned database, section the intake first and run the seed again.
+  > - T058: `specs/003-attendance/spec.md` exists only on branch `003-attendance`, so it was updated there (commit bdd6901).
 - [ ] T059 [US5] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P2 steps 1–5, plus an NVDA screen-reader pass of the assignment grid. Run `/code-review-and-improve`. Commit P2
 
 **Checkpoint**: every course-section can have exactly one active teacher, history is kept, and combined classes work. 003 can resume.

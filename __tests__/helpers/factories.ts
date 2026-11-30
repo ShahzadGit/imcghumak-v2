@@ -59,6 +59,14 @@ export async function createUser(role: Role, label = role.toLowerCase()) {
   });
 }
 
+/** 004 P2: a FACULTY user with a faculty profile. `active: false` makes a deactivated teacher. */
+export async function createFaculty(opts: { active?: boolean; label?: string } = {}) {
+  const user = await createUser("FACULTY", opts.label ?? `faculty-${uid()}`);
+  if (opts.active === false) await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+  const faculty = await prisma.faculty.create({ data: { userId: user.id } });
+  return { user, faculty };
+}
+
 type StudentOpts = {
   status?: StudentStatus;
   complete?: boolean;
@@ -483,6 +491,19 @@ export async function cleanupTag(): Promise<void> {
   });
   await prisma.sectioningLock.deleteMany({
     where: { OR: [{ sessionId: { in: sessionIds } }, { disciplineId: { in: disciplineIds } }] },
+  });
+  // 004 P2: teacher assignments and class groups (Restrict on course/section/session)
+  await prisma.assignedCourse.deleteMany({
+    where: {
+      OR: [
+        { sessionId: { in: sessionIds } },
+        { faculty: { userId: { in: userIds } } },
+        { course: { programId: { in: programIds } } },
+      ],
+    },
+  });
+  await prisma.classGroup.deleteMany({
+    where: { OR: [{ sessionId: { in: sessionIds } }, { course: { programId: { in: programIds } } }] },
   });
   // Enrollments (registered courses and pending placements cascade)
   await prisma.studentEnrollment.deleteMany({
