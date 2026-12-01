@@ -650,3 +650,26 @@ export async function cleanupTag(): Promise<void> {
   await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
 }
+
+/** 004-academic-setup T110 (P3b): one placement as per-day rows (DRAFT unless given). */
+export async function makePlacementRows(opts: {
+  groupId: number;
+  sessionId: number;
+  period: { id: number; startMinute: number; endMinute: number };
+  roomId: number;
+  days: DayName[];
+  status?: "DRAFT" | "PUBLISHED";
+}) {
+  await prisma.timetableEntry.createMany({
+    data: opts.days.map((day) => ({
+      classGroupId: opts.groupId,
+      sessionId: opts.sessionId,
+      day,
+      periodId: opts.period.id,
+      startMinute: opts.period.startMinute,
+      endMinute: opts.period.endMinute,
+      roomId: opts.roomId,
+      status: opts.status ?? "DRAFT",
+    })),
+  });
+}

@@ -1,6 +1,8 @@
 /**
  * Contract P3: shifts, period sets, rooms, timetable with clash checks + publish, "My timetable"
  * (US6, US7, US8; FR-050–FR-062)
+ * NOTE (2026-12-01): the section editor, WeekGrid views and per-section save/publish are superseded by
+ *   contracts/p3b-period-grid.ts (period-wise master grid; pages move to admin/schedule/*).
  * Locations:
  *   app/(dashboard)/dashboard/admin/academic-setup/periods/actions.ts   (period sets + shifts)
  *   app/(dashboard)/dashboard/admin/academic-setup/rooms/actions.ts     (rooms + room types)

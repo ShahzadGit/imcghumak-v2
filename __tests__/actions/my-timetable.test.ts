@@ -1,5 +1,7 @@
 // ============================================
-// 004-academic-setup T065: "My timetable" (US8; FR-060, FR-061)
+// 004-academic-setup T065, T096 (P3b): "My timetable" (US8; FR-060, FR-061)
+// Period-wise: a teacher gets a load table (a row per section / combined class, totals); a student gets their
+// own section's whole timetable (clarification 2026-12-01).
 // The core (myTimetableFor) takes the session explicitly, so tests never touch the real active session.
 // ============================================
 
@@ -81,21 +83,35 @@ beforeAll(async () => {
 
 const course = (i: "compulsory" | 0 | 1) => (i === "compulsory" ? w.intake.compulsory.name : w.intake.electives[i].name);
 
+type Grid = NonNullable<Extract<Awaited<ReturnType<typeof myTimetableFor>>, { success: true }>["data"]["grid"]>;
+const coursesIn = (grid: Grid) =>
+  grid.rows.flatMap((r) => Object.values(r.cells).flatMap((items) => items.map((i) => i.course))).sort();
+
 describe("FACULTY", () => {
-  it("sees PUBLISHED entries of their ACTIVE groups, a combined class once", async () => {
+  it("gets a load table: a row per section, a combined class as one row, with totals", async () => {
     const r = await myTimetableFor({ userId: w.X.user.id, role: "FACULTY" }, w.sessionId);
     expect(r.success).toBe(true);
     if (!r.success || !r.data.grid) throw new Error("no grid");
-    const cells = r.data.grid.cells.map((c) => `${c.day}|${c.startMinute}|${c.course}|${c.sections.length}`);
-    expect(cells.sort()).toEqual(
-      [`MONDAY|${w.P1.startMinute}|${course("compulsory")}|1`, `MONDAY|${w.P2.startMinute}|${course(0)}|2`].sort()
-    );
+    const grid = r.data.grid;
+    expect(grid.showTotals).toBe(true);
+    expect(grid.rows.map((row) => [row.label, row.total])).toEqual([
+      [w.secA.name, 1],
+      [`${w.secA.name} + ${w.secB.name}`, 1],
+    ]);
+    expect(grid.rows[0].perCourse).toEqual([{ course: course("compulsory"), periods: 1 }]);
+    expect(grid.grandTotal).toBe(2);
+    // Monday only, on a Mon–Fri period set: the day is named
+    const p1 = grid.columns.find((c) => c.startMinute === w.P1.startMinute)!;
+    expect(grid.rows[0].cells[p1.key].map((i) => i.days)).toEqual(["Mon"]);
+    // Per-day slots for "today's classes"
+    expect(r.data.slots?.map((s) => s.day)).toEqual(["MONDAY", "MONDAY"]);
   });
 
   it("does not see DRAFT-only changes", async () => {
     const r = await myTimetableFor({ userId: w.X.user.id, role: "FACULTY" }, w.sessionId);
     if (!r.success || !r.data.grid) throw new Error("no grid");
-    expect(r.data.grid.cells.some((c) => c.day === "TUESDAY")).toBe(false);
+    expect(r.data.grid.grandTotal).toBe(2); // the DRAFT Tuesday class is not counted
+    expect(r.data.slots?.some((s) => s.day === "TUESDAY")).toBe(false);
   });
 
   it("gets the not-published message when nothing is published", async () => {
@@ -106,14 +122,20 @@ describe("FACULTY", () => {
 });
 
 describe("STUDENT", () => {
-  it("an ENROLLED student sees compulsory classes plus only their own electives", async () => {
+  it("an ENROLLED student sees their own section's whole timetable, including electives they don't take", async () => {
     const s0 = await myTimetableFor({ userId: w.users[0].id, role: "STUDENT" }, w.sessionId);
     const s1 = await myTimetableFor({ userId: w.users[1].id, role: "STUDENT" }, w.sessionId);
     const s2 = await myTimetableFor({ userId: w.users[2].id, role: "STUDENT" }, w.sessionId);
-    const courses = (r: typeof s0) => (r.success && r.data.grid ? r.data.grid.cells.map((c) => c.course).sort() : []);
-    expect(courses(s0)).toEqual([course("compulsory"), course(0)].sort());
-    expect(courses(s1)).toEqual([course("compulsory"), course(1)].sort());
-    expect(courses(s2)).toEqual([course(0)]); // section B: only the combined elective is published
+    const courses = (r: typeof s0) => (r.success && r.data.grid ? coursesIn(r.data.grid) : []);
+    const sectionA = [course("compulsory"), course(0), course(1)].sort();
+    expect(courses(s0)).toEqual(sectionA);
+    expect(courses(s1)).toEqual(sectionA);
+    // Section B: only the combined elective; never section A's own classes
+    expect(courses(s2)).toEqual([course(0)]);
+    if (s2.success && s2.data.grid) {
+      expect(s2.data.grid.rows.map((r) => r.label)).toEqual([w.secB.name]);
+      expect(s2.data.grid.showTotals).toBe(false);
+    }
   });
 
   it("a student who is not ENROLLED is forbidden (getMyTimetable and the core)", async () => {

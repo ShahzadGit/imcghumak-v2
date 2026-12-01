@@ -15,8 +15,8 @@ import { SetupError, type ActionResult } from "@/lib/academic-setup/types";
 import { failFrom, TX_OPTIONS } from "@/lib/timetable/action-utils";
 import { deleteRoomSchema, roomSchema, roomTypeSchema, type RoomInput, type RoomTypeInput } from "@/lib/validations/rooms";
 
-const ROOMS_PATH = "/dashboard/admin/academic-setup/rooms";
-const TIMETABLE_PATH = "/dashboard/admin/academic-setup/timetable";
+const ROOMS_PATH = "/dashboard/admin/schedule/rooms";
+const TIMETABLE_PATH = "/dashboard/admin/schedule/timetable";
 
 export type RoomsData = {
   roomTypes: { id: number; name: string; isActive: boolean; rooms: number }[];

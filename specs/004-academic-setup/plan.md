@@ -1,7 +1,7 @@
 # Implementation Plan: Academic Setup
 
-**Branch**: `004-academic-setup` | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
-**Input**: Feature specification from `specs/004-academic-setup/spec.md` (clarified 2026-11-29, final)
+**Branch**: `004-academic-setup` | **Date**: 2026-11-29 (revised 2026-12-01: P3b) | **Spec**: [spec.md](./spec.md)
+**Input**: Feature specification from `specs/004-academic-setup/spec.md` (clarified 2026-11-29; period-wise timetable revision clarified 2026-12-01)
 
 ## Summary
 
@@ -11,6 +11,7 @@ This feature turns approved admissions into enrolled, sectioned, numbered and ti
 - **P1 Sectioning and roll numbers**: sectioning, pending list, permanent roll numbers with per-program formats, discipline and elective change.
 - **P2 Teacher assignment**: ADMIN-only teacher assignment with combined classes.
 - **P3 Timetable**: shifts, period sets, rooms, a timetable with live clash checks and per-section publishing, and "My timetable" dashboards.
+- **P3b Period-wise timetable** (revision, 2026-12-01): the timetable is edited as a master grid of a level's sections against a shift's periods, with no day columns. A course placed in a period runs every day in one room by default; practicals are separate courses placed on chosen days. Views are period grids, and the teacher view is a load table with section totals and a grand total. Students see their whole section. The period, room and timetable screens move to a new "Schedule" menu.
 
 The technical approach (details in [research.md](./research.md)):
 
@@ -60,6 +61,8 @@ No NEEDS CLARIFICATION remain; all are resolved in research.md (D1–D8).
 | **P2** Teacher assignment | US5; FR-040–045, FR-057 (targets) | `004_p2_class_groups` | assignment grid, combined classes, load panel, settings | P1 (sections) |
 | **P3** Timetable | US6, US7, US8; FR-050–062 | `004_p3_timetable` | periods/shifts, rooms, timetable editor + clash engine, publish/discard, teacher and room views, print, My timetable | P2 |
 
+| **P3b** Period-wise timetable & Schedule menu | US7, US8; FR-053, FR-053a, FR-058, FR-060, FR-062, FR-063 | none (no schema change) | master grid editor with placements and day sets, `saveMasterGrid`, `publishSections`, period-grid views (section, teacher load, room), print, My timetable re-layout, `admin/schedule/*` routes + tabs + redirects, STAFF middleware prefix, nav | P3 |
+
 After **P2**, attendance (003) is unblocked (SC-009). P3 is needed only for per-lecture attendance.
 
 ## Key design (summary; full detail in research.md)
@@ -72,6 +75,7 @@ After **P2**, attendance (003) is unblocked (SC-009). P3 is needed only for per-
 6. **Audit (D6)**: generic `AuditLog`, written via `writeAudit(tx, …)` in the same transaction; action names are TS constants.
 7. **Permissions (D7)**: `lib/academic-setup/permissions.ts` matrix → `requirePermission()` (server) and `can()` (UI). `middleware.ts` gets longest-prefix matching and STAFF access to `/dashboard/admin/academic-setup` and `/dashboard/admin/admissions/applications`.
 8. **Enrollment (D8)**: approval writes `isApproved` on selections (Admin/Staff may adjust within min/max electives); confirm creates the enrollment in the **window's session**, registered courses from the approved rows, and sets status ENROLLED; reversal is ADMIN-only and only while untouched.
+9. **Period-wise grid (D9, P3b)**: no schema change; storage stays one `TimetableEntry` per day. A **placement** (group + period + room + set of days) is derived by `lib/timetable/placements.ts`. The editor is a master grid per (session, level, shift); `saveMasterGrid` expands placements to per-day rows and reuses the P3 save transaction over all the grid's groups; clashes are grouped per placement with their days. `publishSections` publishes clash-free sections and returns the refused ones. `lib/timetable/period-grid.ts` builds every read-only view (section, teacher load with per-course, row and grand totals, room, print, My timetable); day names appear only on part-week placements. Students see all their section's groups. Pages move to `admin/schedule/*` (tabs, redirects from the old URLs, STAFF middleware prefix, nav). Contract: [contracts/p3b-period-grid.ts](./contracts/p3b-period-grid.ts).
 
 ## Project Structure
 
@@ -122,13 +126,19 @@ app/(dashboard)/dashboard/
 │   ├── roll-number-formats/ page.tsx, actions.ts, FormatEditor.tsx        # edit ADMIN only
 │   ├── students/          actions.ts, ChangeDisciplineDialog.tsx
 │   ├── faculty-assignment/ page.tsx, actions.ts, AssignmentGrid.tsx       # ADMIN only (STAFF read-only)
-│   ├── periods/           page.tsx, actions.ts                            # period sets + shifts
-│   ├── rooms/             page.tsx, actions.ts
-│   └── timetable/         page.tsx, actions.ts, TimetableEditor.tsx (dynamic import), print/page.tsx
+│   └── periods/, rooms/, timetable/                 # P3b: redirect() stubs to admin/schedule/*
+├── admin/schedule/                              # P3b: "Schedule" menu (ADMIN, STAFF)
+│   ├── layout.tsx, page.tsx                     # tabs; page redirects to timetable
+│   ├── periods/           page.tsx, actions.ts                            # period sets + shifts (moved)
+│   ├── rooms/             page.tsx, actions.ts                            # (moved)
+│   └── timetable/         page.tsx, actions.ts, MasterGridEditor.tsx (dynamic import), PlacementDialog.tsx, print/page.tsx
 ├── student/admissions/my-applications/page.tsx  # show approved electives
 ├── student/timetable/page.tsx                   # My timetable (ENROLLED)
 └── faculty/timetable/page.tsx                   # My timetable
-components/timetable/WeekGrid.tsx                # shared read-only grid (views, print, dashboards)
+components/timetable/WeekGrid.tsx                # P3 (replaced in P3b by PeriodGrid.tsx)
+components/timetable/PeriodGrid.tsx              # P3b shared read-only period grid (views, print, My timetable)
+lib/timetable/placements.ts, period-grid.ts      # P3b pure: entries <-> placements; PeriodGrid builder
+lib/schedule/tabs.ts                             # P3b Schedule tabs
 __tests__/
 ├── unit/clash-engine.test.ts, roll-number-format.test.ts, time.test.ts, permissions.test.ts
 ├── actions/enrollment.test.ts, admin-applications.test.ts (extended), sectioning.test.ts,
@@ -150,6 +160,8 @@ __tests__/
 | Integration | Sectioning | COMBINATION / FIRST_N / PICK; global name uniqueness; moves keep the roll number; pending requires a reason |
 | Integration | Assignment | reassign X→Y→X; one ACTIVE per course-section (`activeKey` race via `Promise.all`); combined class create/merge; STAFF forbidden |
 | Integration | Timetable | save refuses a clash; stale version refused; publish copies only the section's groups and combined members; discard; mixed-state publish check; my-timetable filtering by electives |
+| Unit (pure) | Placements and period grid (P3b) | entries → placements (all days vs some days, split by room), expand round-trip; day labels ("Tue, Thu", "Mon–Thu"); teacher load rows (one per section, combined row once), per-course, row and grand totals; columns across two period sets by clock time |
+| Integration | Master grid (P3b) | grid rows = sections resolving to the shift; save expands days and refuses clashes per placement with days; theory + practical in one cell on disjoint days allowed; STALE over the grid; `publishSections` publishes clash-free sections and returns refused ones; student sees all section groups; old URLs redirect; STAFF reaches `/admin/schedule` |
 | Guard | Every action | unauthenticated → UNAUTHORIZED; wrong role → FORBIDDEN (table-driven over the permission matrix) |
 | Manual | quickstart.md | per-phase checklist, keyboard-only pass on the timetable editor, print preview |
 
@@ -162,6 +174,8 @@ Coverage target ≥ 80% for `lib/academic-setup/**` and `lib/timetable/**` (Arti
 | 1 | **002 approval regression**: approve and bulk approve change, and STAFF gains route access | Admissions processing stops | Electives input is optional, so the old calls behave the same; the existing `admin-applications.test.ts` must stay green plus new cases; P0 ships alone behind its own PR; middleware change covered by a route-access test |
 | 2 | **Migration of existing data** (roll-number backfill, `Section.name` uniqueness, active-assignment dedupe, timetable rename) | Shared sample DB, seed, later production port | `pg_dump` before each migration; preflight counts and duplicate reports stop the migration on conflict; legacy roll numbers kept with `isLegacy`; old timetable table renamed, not dropped; `prisma/rollbacks/*.down.sql` tested on a copy |
 | 3 | **Clash-check performance and correctness** on large sessions | Slow editor, or clashes slipping into published timetables | Pure engine with a benchmark test; client-side live check plus authoritative server re-check in the transaction; mixed-state check on publish; optimistic `version` against parallel edits |
+
+**P3b risk**: the master grid is wider than the section editor (up to ~8 sections × 8 periods, each cell with several placements). Mitigation: memoised row and cell components, the engine in `useTransition`, the editor still dynamically imported, and the T089 bundle check.
 
 ## Follow-ups
 

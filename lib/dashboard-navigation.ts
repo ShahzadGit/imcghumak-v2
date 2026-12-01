@@ -78,13 +78,14 @@ const navigationConfig: Record<Role, NavSection[]> = {
           title: "Academic Setup",
           href: "/dashboard/admin/academic-setup",
           icon: Layers,
-          description: "Enrollment, sectioning, roll numbers, teachers and timetable",
+          description: "Enrollment, sectioning, roll numbers and teachers",
         },
         {
+          // 004-academic-setup P3b: periods & shifts, rooms and timetable (FR-063)
           title: "Schedule",
           href: "/dashboard/admin/schedule",
           icon: Calendar,
-          description: "Academic calendar and timetables",
+          description: "Periods, rooms and timetable",
         },
       ],
     },
@@ -275,7 +276,14 @@ const navigationConfig: Record<Role, NavSection[]> = {
           title: "Academic Setup",
           href: "/dashboard/admin/academic-setup",
           icon: Layers,
-          description: "Enrollment, sectioning, roll numbers and timetable",
+          description: "Enrollment, sectioning and roll numbers",
+        },
+        {
+          // 004-academic-setup P3b: STAFF builds and publishes timetables (FR-063)
+          title: "Schedule",
+          href: "/dashboard/admin/schedule",
+          icon: Calendar,
+          description: "Periods, rooms and timetable",
         },
       ],
     },

@@ -56,3 +56,19 @@ npm test                      # Vitest: all suites green before manual checks
 10. Two browsers edit ICS-A; the second saves a now-clashing change. ✅ STALE or CLASH refusal with the current state.
 11. Print the section, teacher and room views. ✅ One A4 landscape page each.
 12. As an applicant student (not ENROLLED). ✅ No timetable item in nav; direct URL → forbidden.
+
+## P3b — Period-wise master grid and Schedule menu (supersedes P3 steps 3–12)
+
+1. Admin nav → **Schedule**. ✅ Tabs Periods & shifts, Rooms, Timetable; Academic Setup no longer shows them. Open `/dashboard/admin/academic-setup/timetable`. ✅ Redirects to `/dashboard/admin/schedule/timetable`. Log in as STAFF. ✅ Schedule is in the nav and works.
+2. Timetable: pick the session, HSSC-I, Morning. ✅ One row per Morning section, columns P1–P7 with the break column, no day names.
+3. In ICS-A P1 place Physics (X), R-101; days are preselected as all. ✅ The cell shows "Physics · X · R-101" with no days. In ICS-B P1 place Physics (X). ✅ Red TEACHER clash in both cells immediately; Save disabled; a forced server save returns CLASH.
+4. Move ICS-B Physics to P3. ✅ Clash gone; all its days and room moved.
+5. In ICS-A P6 place Physics Practical (X, target 2) in Lab-1: no days preselected; pick Tue, Thu. ✅ The cell shows "(Tue, Thu)" and the course counts 2. Place Physics Practical on Wed in ICS-A's P1 (Physics all days). ✅ SECTION (or STUDENT) clash naming Wed.
+6. Place the combined Statistics class in ICS-A P4. ✅ It also appears in ICS-B's row, no clash.
+7. Two electives of ICS-A in P5 with no shared students. ✅ Both shown in the cell. Make one student take both. ✅ STUDENT clash with count 1.
+8. Save, then **Publish all**. ✅ The combined warning lists ICS-B; every clash-free section is published; a section with a flagged clash is listed as refused.
+9. Log in as X → My timetable. ✅ ICS-A row "Physics 6 + Physics Practical 2 = 8", ICS-B row 6, grand total 14; no day columns, practical cell shows "Tue, Thu".
+10. Log in as an ICS-A student who takes Physics but not Statistics. ✅ The whole ICS-A timetable, including Statistics and the practical; no other section reachable.
+11. Move a placement, don't publish. ✅ Students still see the old one; the row shows "Unpublished changes". Discard. ✅ Back to published.
+12. Print the section, teacher and room views. ✅ Period columns, one A4 landscape page each.
+13. Two browsers edit the same grid; the second saves a now-clashing change. ✅ STALE or CLASH refusal with the current state.

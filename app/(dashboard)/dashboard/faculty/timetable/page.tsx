@@ -1,11 +1,11 @@
 // ============================================
-// T084 (004-academic-setup P3): faculty "My timetable" (US8; FR-060)
+// T084, T112 (004-academic-setup P3b): faculty "My timetable" (US8; FR-060)
 // PUBLISHED entries of the classes the teacher holds an ACTIVE assignment for, in the active session.
 // ============================================
 
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { WeekGrid } from "@/components/timetable/WeekGrid";
+import { PeriodGrid } from "@/components/timetable/PeriodGrid";
 import { getMyTimetable } from "@/lib/timetable/my-timetable";
 
 export const metadata = {
@@ -23,14 +23,14 @@ export default async function FacultyTimetablePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My timetable</h1>
-        <p className="text-muted-foreground">Your published classes this session. A combined class shows once.</p>
+        <p className="text-muted-foreground">Your published classes this session, by period: one row per section (a combined class is one row), with periods per week and your total. Days are shown only for classes that do not run every day.</p>
       </div>
       {!res.success ? (
         <p role="alert" className="text-destructive">
           {res.error}
         </p>
       ) : res.data.grid ? (
-        <WeekGrid grid={res.data.grid} hide={{ teacher: true }} />
+        <PeriodGrid grid={res.data.grid} hide={{ teacher: true }} />
       ) : (
         <p className="rounded-md border p-6 text-center text-muted-foreground">{res.data.message}</p>
       )}

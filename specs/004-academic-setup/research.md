@@ -164,6 +164,29 @@ checkClashes(candidates: SlotEntry[], context: SlotEntry[], opts): { clashes: Cl
   5. Create the `StudentEnrollment` (unique `[studentId, sessionId]` gives FR-013), create `RegisteredCourse` for the discipline's **current** compulsory courses at that level plus every `isApproved` elective selection whose course is active (inactive ones, and compulsory courses that differ from the application snapshot, are returned as warnings; FR-012), set `Student.status = ENROLLED`, and write the audit row.
 - **Reverse** (ADMIN): allowed only if the enrollment has no `sectionId`, the student has no `rollNumber`, and there are no attendance or results rows. Deletes the RegisteredCourses and the enrollment, and restores `Student.status = ADMITTED`.
 
+### D9. Period-wise master grid, placements and the Schedule menu (2026-12-01; FR-053, FR-053a, FR-058, FR-060, FR-062, FR-063)
+
+**Context**: the college builds timetables period-wise. A theory course runs in the same period, room and teacher every working day; only practicals (separate courses, 1–2 periods a week) are tied to days. The P3 editor (one section, days × periods, one cell per entry) and the week-grid views did not match this.
+
+**Decision**:
+- **No schema change.** Storage stays one `TimetableEntry` row per day (DRAFT/PUBLISHED). A **placement** is derived: the entries of one class group with the same `periodId` and `roomId` in one state, with their days as a set. `lib/timetable/placements.ts` (pure) gives `toPlacements(entries)` and `expandPlacement(p, days)`. The clash engine, publish/discard, re-check triggers and attendance (003) are unchanged.
+- **Editor = master grid** per (session, program level, shift): rows are the sections that resolve to that shift (`sectionPeriodSet`), columns are the shift's periods. A cell holds 0..n placements (electives on the same days, or theory and practical on different days). Placing opens a small dialog: course (the section's placeable groups), room (required), days (chips; all days preselected; when the course's `weeklyPeriods` is below the day count, nothing is preselected and the dialog asks for N days). Moving a placement moves all its days and its room; drag a placement chip to another period in the same row, or keyboard pick → arrows → Enter.
+- **Save** stores the whole grid: `saveMasterGrid` expands placements to per-day rows for every group of the grid's sections and reuses the P3 transaction (session lock → version over all the grid's groups → period, break and room checks → combined member coverage → engine → DRAFT diff → audit). Clashes are aggregated per placement with the days involved (`groupClashesByPlacement`).
+- **Publish** takes `sectionIds` ("Publish all" = every grid section with unpublished changes). Each section goes through the P3 rules (combined acknowledgement, mixed-state check); clash-free sections are published, those with clashes are returned as refused. All in one transaction under the session lock.
+- **Views are period grids** (`lib/timetable/period-grid.ts`, pure), replacing the week-grid for the section, teacher, room, print and My-timetable views:
+  - columns: the periods of one period set; if a teacher or room spans period sets, the distinct clock ranges sorted by start, labelled by time;
+  - rows: section view = one row (the section); teacher view = one row per section the teacher teaches (combined classes are their own row listing their sections); room view = one row per section/class using the room;
+  - cell items: course, teacher, room, plus `days` only when the placement does not cover every day of its period set (e.g. "Tue, Thu"; contiguous runs as "Mon–Thu");
+  - totals: periods per week per course in each row, the row total and the grand total (teacher view).
+- **Student My timetable** shows the section's whole timetable (all its groups: compulsory, every elective, practicals); the elective filter is dropped. Students still only reach their own section.
+- **Today's classes** (dashboards) keep filtering the per-day rows by today.
+- **Schedule menu**: pages move from `admin/academic-setup/{periods,rooms,timetable}` to `admin/schedule/{periods,rooms,timetable}` with `schedule/layout.tsx` tabs. Old URLs `redirect()` to the new ones. Middleware gives STAFF the `/dashboard/admin/schedule` prefix; permission keys are unchanged. Admin nav "Schedule" points to `/dashboard/admin/schedule` (it redirects to the timetable); STAFF nav gains it too.
+
+**Alternatives considered**:
+- A `days DayName[]` column on `TimetableEntry` (one row per placement): fewer rows, but changes the engine, publish, the re-check and the attendance join, and needs a migration. Rejected.
+- Keep a per-section editor with a "repeat every day" toggle: smaller change, but it hides cross-section teacher clashes in a period and doesn't match how staff work. Rejected.
+- Per-grid all-or-nothing publish: one clash would block every section. Rejected (user decision).
+
 ## Out of scope (confirmed)
 
 Promotion (005), automatic timetable generation, holidays, fees, notifications.

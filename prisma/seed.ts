@@ -210,8 +210,44 @@ async function main() {
   if (process.env.NODE_ENV !== "production") await seedEnrolledIcsIntake();
   if (process.env.NODE_ENV !== "production") await seedTeacherAssignments();
   if (process.env.NODE_ENV !== "production") await seedTimetableSetup();
+  if (process.env.NODE_ENV !== "production") await seedPracticalCourse();
 
   console.log("\n✅ Database seed completed successfully!");
+}
+
+// ============================================
+// 004-academic-setup T110 (P3b): a practical as a separate course (FR-053a)
+// "Physics Practical" next to PHY101: same level, disciplines and compulsory flag, 2 periods a week.
+// Development only; idempotent. Assign its teacher on the Teacher assignment page.
+// ============================================
+async function seedPracticalCourse() {
+  const physics = await prisma.course.findUnique({
+    where: { code: "PHY101" },
+    select: { programId: true, programLevelId: true, isCompulsory: true, courseDisciplines: { select: { disciplineId: true } } },
+  });
+  if (!physics) {
+    console.log("  ⏭ Physics Practical skipped (PHY101 not found)");
+    return;
+  }
+  const practical = await prisma.course.upsert({
+    where: { code: "PHY101P" },
+    create: {
+      code: "PHY101P",
+      name: "Physics Practical",
+      programId: physics.programId,
+      programLevelId: physics.programLevelId,
+      isCompulsory: physics.isCompulsory,
+      weeklyPeriods: 2,
+      needsConsecutivePeriods: false,
+    },
+    update: {},
+    select: { id: true },
+  });
+  for (const { disciplineId } of physics.courseDisciplines) {
+    const exists = await prisma.courseDiscipline.findFirst({ where: { courseId: practical.id, disciplineId }, select: { id: true } });
+    if (!exists) await prisma.courseDiscipline.create({ data: { courseId: practical.id, disciplineId } });
+  }
+  console.log("  ✓ Physics Practical (PHY101P, 2 periods a week) next to PHY101");
 }
 
 // ============================================

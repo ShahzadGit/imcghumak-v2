@@ -534,9 +534,152 @@ description: "Task list for 004-academic-setup"
 - [X] T084 [P] [US8] Faculty page "My timetable", rendering `WeekGrid` or the empty state (FR-060) — `app/(dashboard)/dashboard/faculty/timetable/page.tsx`
 - [X] T085 [P] [US8] Student page "My timetable" (ENROLLED only; otherwise it redirects or shows forbidden) (FR-060, FR-061) — `app/(dashboard)/dashboard/student/timetable/page.tsx`
 - [X] T086 [US8] Show the "My timetable" nav items for FACULTY, and for STUDENT only when status is ENROLLED. Add a "today's classes" card to the faculty and student dashboard home pages if there is space (FR-060) — `lib/dashboard-navigation.ts`, `app/(dashboard)/dashboard/faculty/page.tsx`, `app/(dashboard)/dashboard/student/page.tsx`
-- [ ] T087 [US7] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P3 steps 1–12, including a keyboard-only pass of the editor, an NVDA screen-reader pass of place → clash announcement → save → publish, and print preview. Run `/accessibility-compliance` on TimetableEditor and WeekGrid, `/vercel-react-best-practices` on TimetableEditor, and `/code-review-and-improve`. Commit P3
+- [X] T087 [US7] **Superseded by T113 (P3b).** The automated checks (`npm test`, `npx tsc --noEmit`, lint, `next build`) passed in d5a6325. The manual quickstart P3 steps, the keyboard and NVDA passes, print preview and the skill passes move to the P3b checks, because the period-wise revision replaces the day-wise editor and views
 
 **Checkpoint**: full timetable with zero hard clashes in any saved or published state; faculty and students see published timetables.
+
+---
+
+## Phase 6b: P3b Period-wise master grid, period-grid views and the Schedule menu — User Stories 7, 8 (revision 2026-12-01)
+
+**Goal**: build timetables the way the college works:
+- A master grid shows a level's sections against a shift's periods, with no day columns.
+- A placement (course + room + days) runs every day by default; practicals are separate courses placed on chosen days.
+- Save covers the whole grid. Publish works for all sections or one.
+- Read-only views are period grids, and the teacher view is a load table with per-course, section and grand totals.
+- Students see their whole section's timetable.
+- The period, room and timetable pages move to a new "Schedule" menu.
+
+**Source**: spec Clarifications 2026-12-01, FR-053, FR-053a, FR-058, FR-060, FR-062, FR-063; research D9; `contracts/p3b-period-grid.ts`; quickstart P3b.
+**Independent test**: quickstart.md P3b steps 1–13.
+**No migration**: storage stays one `TimetableEntry` per day (data-model P3b).
+**Skills**:
+- `/nextjs-layout-builder`: Schedule layout and tabs
+- `/nextjs-api-generator`: master-grid, publish and view actions
+- `/nextjs-form-builder`: PlacementDialog
+- `/nextjs-component-generator` + `/accessibility-compliance`: MasterGridEditor, PeriodGrid
+- `/vercel-react-best-practices`: MasterGridEditor (dynamic import, memoised rows and cells, `useTransition`)
+- `/prisma-expert`: grid queries (no N+1)
+- `/code-review-and-improve`: before the commit
+
+### Tests first 🧪
+
+- [X] T093 [P] [US7] 🧪 Placement unit tests (FR-053, D9) — `__tests__/unit/placements.test.ts`:
+  - `toPlacements` merges per-day entries of one group, period and room into one placement with sorted days.
+  - The same group and period in two rooms gives two placements.
+  - DRAFT and PUBLISHED rows are never merged.
+  - `expandPlacement` round-trips.
+  - A day outside the period set is rejected.
+  - `formatDays`: all days of the set → `null`; Tue, Thu → "Tue, Thu"; Mon, Tue, Wed, Thu → "Mon–Thu"; Mon, Tue, Thu → "Mon, Tue, Thu".
+- [X] T094 [P] [US7] 🧪 Period-grid unit tests (FR-058, FR-060) — `__tests__/unit/period-grid.test.ts`:
+  - Section grid: one row, columns = the set's periods including break columns; a cell holding two electives on the same days lists both; theory Mon–Thu + practical Fri, Sat in one cell lists both, each with its days label.
+  - Teacher load: one row per section. Physics 6 + Physics Practical 2 in ICS-A gives `perCourse` [6, 2] and total 8. ICS-B Physics 6 gives total 6. The grand total is 14. A combined group is a single row labelled "ICS-A + ICS-B" and is not counted twice.
+  - Room grid: one row per section or class using the room.
+  - A teacher with sections in two period sets gets columns that are the distinct clock ranges sorted by start, labelled by time.
+- [X] T095 [P] [US7] 🧪 Master-grid integration tests (FR-053, FR-055, FR-062) — `__tests__/actions/master-grid.test.ts`:
+  - `getMasterGrid` returns as rows only the sections resolving to the shift (own shift or program default), plus draft and published placements and the version.
+  - `saveMasterGrid` writes one DRAFT row per day; an "all days" placement on a Mon–Sat set writes 6 rows.
+  - Validation and preconditions: no room → VALIDATION; empty days or a day outside the set → VALIDATION; a break period → PRECONDITION.
+  - Clashes: the same teacher in ICS-A P1 and ICS-B P1 → CLASH with `byPlacement` naming both placements and the days. Theory Mon–Thu and practical Fri, Sat in one cell is allowed; the practical on Wed → CLASH naming Wed.
+  - A stale version → STALE.
+  - Moving a placement's period updates every day's row, and audit rows are written.
+  - `publishSections`: publishes two clash-free sections; a section whose mixed state clashes is returned in `refused` without blocking the others; it requires `acknowledgeCombined` when a combined group is involved.
+  - A FACULTY user → FORBIDDEN.
+- [X] T096 [P] [US8] 🧪 Update the my-timetable tests (FR-060, FR-061) — `__tests__/actions/my-timetable.test.ts`:
+  - FACULTY gets a teacher-load `PeriodGrid` (one row per section, `perCourse`, total, `grandTotal`, combined row once).
+  - An ENROLLED student gets the whole section grid, **including electives they don't take** and practicals (replaces the old elective-filter assertion), and never another section's groups.
+  - DRAFT is still hidden, and the empty message is unchanged.
+- [X] T097 [P] [US7] 🧪 Route tests (FR-063) — `__tests__/unit/route-access.test.ts`:
+  - STAFF and ADMIN can reach `/dashboard/admin/schedule`, `/dashboard/admin/schedule/timetable` and `/dashboard/admin/schedule/timetable/print`; FACULTY and STUDENT cannot.
+  - `ACADEMIC_SETUP_TABS` no longer contains periods, rooms or timetable, and `SCHEDULE_TABS` lists Periods & shifts, Rooms and Timetable.
+
+### Schedule menu (FR-063)
+
+- [X] T098 [US7] Move the pages and repoint everything that refers to them (FR-063):
+  - `git mv` `app/(dashboard)/dashboard/admin/academic-setup/{periods,rooms,timetable}` → `app/(dashboard)/dashboard/admin/schedule/{periods,rooms,timetable}`.
+  - Update relative imports and every `revalidatePath`/`href` that points to the old paths (actions, TimetableClient, print link, the "No shift" link to periods), and the import paths in `__tests__/actions/{rooms-periods,timetable}.test.ts`.
+  - Add `lib/schedule/tabs.ts` (`SCHEDULE_TABS`), `admin/schedule/layout.tsx` (tab bar and page guard like academic-setup's layout, using `periods.manage` / `rooms.manage` / `timetable.view`), and `admin/schedule/page.tsx` (`redirect` to `/dashboard/admin/schedule/timetable`).
+  - Remove the three tabs from `lib/academic-setup/tabs.ts`.
+  - Add `redirect()` stub pages at the old `academic-setup/{periods,rooms,timetable,timetable/print}` paths that keep the query string.
+- [X] T099 [US7] Access and navigation (FR-063, D7) — `middleware.ts`, `lib/dashboard-navigation.ts`:
+  - Middleware: add the `/dashboard/admin/schedule` prefix for ADMIN and STAFF.
+  - Admin nav: the existing "Schedule" item now points to `/dashboard/admin/schedule` with the description "Periods, rooms and timetable".
+  - STAFF nav: add the same "Schedule" item.
+  - Update the "Academic Setup" description to drop "timetable".
+  - Make T097 pass.
+
+### Shared pure logic
+
+- [X] T100 [P] [US7] `lib/timetable/placements.ts` (pure, client-safe): `Placement` type per the contract, `placementKey`, `toPlacements(entries)`, `expandPlacement(p, periodSet)` → per-day slot rows with copied minutes, `formatDays(days, setDays)`, and `groupClashesByPlacement(report, placements)` → `PlacementClashes`. Make T093 pass (FR-053, D9)
+- [X] T101 [P] [US7] `lib/timetable/period-grid.ts` (pure): `sectionPeriodGrid`, `teacherLoadGrid`, `roomPeriodGrid` → `PeriodGrid` per the contract (columns, rows, `perCourse`, totals, `grandTotal`; days only for part-week placements; clock-range columns across period sets). Make T094 pass (FR-058, FR-060)
+
+### User Story 7: Master grid editor (P3)
+
+- [X] T102 [US7] `getMasterGrid({ sessionId, programLevelId, shiftId })` — `app/(dashboard)/dashboard/admin/schedule/timetable/actions.ts`; also `getTimetableOptions` gains levels and the shifts scheduled in the session:
+  - The rows are the sections of the level whose resolved shift (via `sectionPeriodSet` or a batched equivalent) is the chosen shift.
+  - It returns the period set (or null with the "No period set" message), placeables per section (reuse `loadGroupMeta`), draft and published placements, `hasUnpublishedChanges` per section, a version over the DRAFT rows of all the grid's groups (generalise `draftVersion` to a list of sections), the clash context for the client engine (`buildContext` with `forGroupIds` = the grid's groups), rooms and limits.
+  - It uses a fixed number of queries (FR-053, Art. VIII).
+- [X] T103 [US7] `saveMasterGrid` (FR-053–FR-055, SC-005) — same file:
+  - Refactor the body of `saveSectionTimetable` into an internal `saveDraftForGroups(tx, { sessionId, sectionIds, groupIds, version, rows })`. It keeps: lock the session → STALE check → break and room checks → combined member coverage → engine → DRAFT diff → audit.
+  - `saveMasterGrid` validates with a new `saveMasterGridSchema` (`lib/validations/timetable.ts`: placements with `days.min(1)`, room required), expands the placements with `expandPlacement` and calls it.
+  - On CLASH, return `{ report, byPlacement }`.
+  - Remove `saveSectionTimetable` and its schema once nothing uses them.
+- [X] T104 [US7] Publishing from the grid (FR-062, ADR-0003) — same file:
+  - `previewPublishSections({ sessionId, sectionIds })` lists combined partner sections.
+  - `publishSections({ sessionId, sectionIds, acknowledgeCombined })` runs in one transaction under the session lock. For each section it does the mixed-state check, then publishes or records a refusal, and returns `{ published, alsoPublishedSections, refused }`.
+  - `discardSectionChanges` is unchanged.
+  - Replace `publishSection` and `previewPublish`, keeping their audit actions.
+- [X] T105 [US7] Views (FR-058) — same file:
+  - `getSectionView`, `getTeacherView` and `getRoomView` (state DRAFT or PUBLISHED) return a `PeriodGrid` via T101.
+  - Remove `getTeacherTimetable` and `getRoomTimetable`, and remove `lib/timetable/views.ts`/`week-grid.ts` exports once unused.
+- [X] T106 [P] [US7] `components/timetable/PeriodGrid.tsx` (FR-058, SC-008):
+  - A semantic `<table>` with `<caption>`, a row header per row and column headers per period (label + time). Break columns are greyed.
+  - Each cell item shows course · teacher · room, and the days label when present.
+  - A trailing "Periods/week" column shows "Physics 6 + Physics Practical 2 = 8", and a footer row shows the grand total when there is more than one row.
+  - Print CSS: A4 landscape.
+  - Delete `components/timetable/WeekGrid.tsx` once unused.
+- [X] T107 [US7] `PlacementDialog.tsx` (react-hook-form + zod; FR-053, FR-053a) — `app/(dashboard)/dashboard/admin/schedule/timetable/PlacementDialog.tsx`:
+  - Fields: course (the section's placeables, showing the teacher and "x of target"), room (required; only active rooms; capacity hint), and day chips (`role="group"`, toggle buttons with `aria-pressed`).
+  - Default days: all of the set's days, unless `weeklyPeriods` < day count, in which case none are selected and the hint "Pick N days" is shown.
+  - It is used for both place and edit. Edit also offers "Remove".
+- [X] T108 [US7] `MasterGridEditor.tsx` (client, `next/dynamic`) replaces `TimetableEditor.tsx` (FR-053, FR-055, FR-056, FR-062, SC-006, SC-007, Art. VII) — `app/(dashboard)/dashboard/admin/schedule/timetable/MasterGridEditor.tsx`, `TimetableClient.tsx`, `page.tsx` (`?session=&level=&shift=`):
+  - Grid:
+    - `role="grid"`, rows = sections (sticky first column with name and an "Unpublished changes" badge), columns = periods;
+    - roving focus with the arrow keys; Enter on an empty cell opens PlacementDialog;
+    - on a placement chip, Enter edits it, and "m" or the Move button picks it; then ←/→ moves it within the row and Enter drops it (Esc cancels);
+    - native drag of chips within the same row.
+  - Clash feedback:
+    - the client engine runs on the expanded placements in `useTransition`;
+    - clash chips show colour, icon and text with the days involved; the polite live region announces the count and the first message;
+    - a warnings panel.
+  - Toolbar: Save (disabled while clashes exist), "Publish all" plus per-section Publish (with a combined confirmation dialog listing the partners; refused sections shown in the result), and per-section Discard.
+  - STALE and CLASH responses reload.
+  - Memoise rows and cells.
+  - Delete `TimetableEditor.tsx`.
+- [X] T109 [US7] View switcher and print (FR-058, SC-008) — `TimetableClient.tsx`, `app/(dashboard)/dashboard/admin/schedule/timetable/print/page.tsx`:
+  - The switcher offers Master grid | Section | Teacher | Room and renders `PeriodGrid` from T105.
+  - The print page takes `?view=section|teacher|room&id=&session=&state=` and renders `PeriodGrid` in the A4 landscape layout.
+- [X] T110 [P] [US7] Seed and factories:
+  - `prisma/seed.ts`: if the seed has an HSSC Physics course, add a "Physics Practical" course at the same level with `weeklyPeriods` 2 and `needsConsecutivePeriods` false (idempotent upsert; verify Course field names in schema.prisma first).
+  - `__tests__/helpers/factories.ts`: `makePlacementRows({ groupId, periodSet, period, roomId, days })`.
+
+### User Story 8: My timetable (P3)
+
+- [X] T111 [US8] Rework My timetable (FR-060, FR-061) — `lib/timetable/my-timetable.ts`, `components/timetable/TodayClasses.tsx`:
+  - `myTimetableFor` returns a `PeriodGrid`: FACULTY gets `teacherLoadGrid` over the PUBLISHED rows of their ACTIVE groups; an ENROLLED STUDENT gets `sectionPeriodGrid` over **all** PUBLISHED groups of their own section (drop the elective filter).
+  - `TodayClasses` keeps filtering the per-day PUBLISHED rows by today (read rows, not the grid).
+  - Make T096 pass.
+- [X] T112 [P] [US8] Faculty and student "My timetable" pages render `PeriodGrid` (teacher load with totals; section grid) or the empty state (FR-060) — `app/(dashboard)/dashboard/faculty/timetable/page.tsx`, `app/(dashboard)/dashboard/student/timetable/page.tsx`
+
+### Checks
+
+- [ ] T113 [US7] Finish P3b (automated part done: 368/368 tests, `tsc` and lint on P3b files clean; `next build` and the manual checks remain):
+  - Run `npm test`, `npx tsc --noEmit`, `npm run lint` and `npx next build --no-lint`; the timetable route must be under 200 KB first load.
+  - Restart `npm run dev` and work through quickstart.md P3b steps 1–13, including a keyboard-only pass of the master grid (place, move, edit days, save, publish), an NVDA pass (place → clash announced with days → save → publish), and print preview of each view.
+  - Run `/accessibility-compliance` on MasterGridEditor, PlacementDialog and PeriodGrid, `/vercel-react-best-practices` on MasterGridEditor, and `/code-review-and-improve`.
+  - Commit P3b.
+
+**Checkpoint**: timetables are built period-wise across a level's sections with zero hard clashes; the teacher load, section and room views have no day columns (days only on practicals and other part-week placements); students see their whole section; Periods & shifts, Rooms and Timetable live under Schedule.
 
 ---
 
@@ -555,7 +698,7 @@ description: "Task list for 004-academic-setup"
 ## Dependencies and execution order
 
 ```text
-Setup (T001–T003) ─► Foundation (T004–T013) ─► P0/US1 (T014–T028) ─► P1/US2–US4 (T029–T049) ─► P2/US5 (T050–T059) ─► P3/US6–US8 (T060–T087) ─► Polish (T088–T092)
+Setup (T001–T003) ─► Foundation (T004–T013) ─► P0/US1 (T014–T028) ─► P1/US2–US4 (T029–T049) ─► P2/US5 (T050–T059) ─► P3/US6–US8 (T060–T087) ─► P3b/US7–US8 (T093–T113) ─► Polish (T088–T092)
 ```
 
 - **Between phases**: each phase depends on the previous one's migration and data. P1 needs enrollments, P2 needs sections, P3 needs class groups.
@@ -569,6 +712,13 @@ Setup (T001–T003) ─► Foundation (T004–T013) ─► P0/US1 (T014–T028) 
   - US6 (T070–T074) is needed by US7, because the editor needs period sets and rooms.
   - The engine (T066–T068) can be built in parallel with US6.
   - US8 (T083–T086) needs US7 publish (T077).
+- **Within P3b** (IDs T093–T113 follow the Polish IDs T088–T092, but the phase runs before Polish):
+  - Tests T093–T097 first (they must fail).
+  - The Schedule move (T098–T099) comes first, because every later file lives under `admin/schedule/`.
+  - The pure logic T100–T101 can run in parallel with T098–T099.
+  - The actions T102–T105 need T100–T101. The UI T106–T109 needs the actions; T106 and T110 can run in parallel with them.
+  - US8 (T111–T112) needs T101 and T104.
+  - T113 comes last.
 - **Tests marked 🧪** come before the implementation tasks of their phase and must fail first.
 - **003-attendance** can resume after T059.
 
@@ -579,6 +729,7 @@ Setup (T001–T003) ─► Foundation (T004–T013) ─► P0/US1 (T014–T028) 
 - **P1**: T031, T032, T033 and T034 together; T035, T036 and T038 together; T046–T047 (formats) alongside T040 (board).
 - **P2**: T051 and T052 together; T053 and T054 together.
 - **P3**: T061–T065 together; T066 and T069 together; T072 alongside T070; T079 alongside T078; T084 and T085 together.
+- **P3b**: T093–T097 together; T100 and T101 alongside T098; T106 and T110 alongside T102–T105; T112 alongside T111.
 
 ## Implementation strategy
 
@@ -586,6 +737,7 @@ Setup (T001–T003) ─► Foundation (T004–T013) ─► P0/US1 (T014–T028) 
 2. **P1** gives sectioned, numbered students, which makes the cohort usable for attendance lists.
 3. **P2** gives an active teacher per course-section, which unblocks 003-attendance (SC-009).
 4. **P3** builds the timetable and dashboards on top.
+5. **P3b** reworks the timetable period-wise (master grid, load views, Schedule menu) with no migration. Ship it as its own PR after P3.
 
 Each phase is one PR with its own migration, rollback and quickstart checks.
 
@@ -599,18 +751,19 @@ Each phase is one PR with its own migration, rollback and quickstart checks.
 | P1 | US2, US3, US4 | 21 | 4 |
 | P2 | US5 | 10 | 2 |
 | P3 | US6, US7, US8 | 28 | 5 |
+| P3b | US7, US8 | 21 | 5 |
 | Polish | — | 5 | — |
-| **Total** | 8 stories | **92** | **16** |
+| **Total** | 8 stories | **113** | **21** |
 
 ## Skill reference
 
 | Skill | Use in | Tasks |
 |---|---|---|
-| `/prisma-expert` | Migrations, backfills, rollbacks, counter locking, context queries, index review | T003, T014, T015, T029–T030, T037, T050, T054, T060, T068, T089 |
-| `/nextjs-api-generator` | Server actions with `requirePermission`, Zod, transactions, `ActionResult` | T007, T021, T025, T039, T041–T042, T044, T046, T055, T070, T072, T075–T077, T080, T083 |
-| `/nextjs-form-builder` | Electives editor, reverse dialog, pending and discipline dialogs, format editor, combined-class, settings, period-set, shift and room forms | T022, T026, T041, T045, T047, T056, T071, T073 |
-| `/nextjs-component-generator` | Enrollment table, sectioning board, assignment grid, timetable editor, WeekGrid, dashboard pages | T026, T040, T056, T078, T079, T084–T086 |
-| `/accessibility-compliance` | Keyboard grids (`role="grid"`), pick and place, `aria-live` clash and result announcements, colour + icon + text states, print tables | T026, T040, T047, T056, T078, T079, T087 |
-| `/vercel-react-best-practices` | TimetableEditor dynamic import, memoised cells, `useTransition` for the engine, bundle budget | T078, T087, T089 |
-| `/nextjs-layout-builder` | Academic-setup tab layout | T013 |
-| `/code-review-and-improve` | Before each phase commit | T028, T049, T059, T087, T088 |
+| `/prisma-expert` | Migrations, backfills, rollbacks, counter locking, context queries, index review | T003, T014, T015, T029–T030, T037, T050, T054, T060, T068, T089, T102, T110 |
+| `/nextjs-api-generator` | Server actions with `requirePermission`, Zod, transactions, `ActionResult` | T007, T021, T025, T039, T041–T042, T044, T046, T055, T070, T072, T075–T077, T080, T083, T102–T105, T111 |
+| `/nextjs-form-builder` | Electives editor, reverse dialog, pending and discipline dialogs, format editor, combined-class, settings, period-set, shift and room forms | T022, T026, T041, T045, T047, T056, T071, T073, T107 |
+| `/nextjs-component-generator` | Enrollment table, sectioning board, assignment grid, timetable editor, WeekGrid, dashboard pages | T026, T040, T056, T078, T079, T084–T086, T106, T108, T109, T112 |
+| `/accessibility-compliance` | Keyboard grids (`role="grid"`), pick and place, `aria-live` clash and result announcements, colour + icon + text states, print tables | T026, T040, T047, T056, T078, T079, T106–T108, T113 |
+| `/vercel-react-best-practices` | TimetableEditor dynamic import, memoised cells, `useTransition` for the engine, bundle budget | T078, T089, T108, T113 |
+| `/nextjs-layout-builder` | Academic-setup and Schedule tab layouts | T013, T098 |
+| `/code-review-and-improve` | Before each phase commit | T028, T049, T059, T088, T113 |

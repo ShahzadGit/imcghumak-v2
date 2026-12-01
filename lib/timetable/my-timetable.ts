@@ -1,8 +1,9 @@
 // ============================================
-// 004-academic-setup T083: "My timetable" for faculty and students (US8; FR-060, FR-061)
-// Reads PUBLISHED entries only, in the active AcademicSession.
-//   FACULTY: groups where they hold an ACTIVE assignment (a combined class shows once).
-//   STUDENT (status ENROLLED): their section's compulsory groups + the groups of their ACTIVE electives.
+// 004-academic-setup T083, T111 (P3b): "My timetable" for faculty and students (US8; FR-060, FR-061)
+// Reads PUBLISHED entries only, in the active AcademicSession, laid out by period (no day columns).
+//   FACULTY: a load table over the groups where they hold an ACTIVE assignment (a combined class is one row).
+//   STUDENT (status ENROLLED): their own section's whole timetable (compulsory, every elective, practicals).
+// `slots` are the per-day rows, for "today's classes" on the dashboards.
 // Used by app/(dashboard)/dashboard/faculty/timetable and .../student/timetable (server components).
 // ============================================
 
@@ -10,10 +11,10 @@ import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/academic-setup/require-permission";
 import type { ActionResult } from "@/lib/academic-setup/types";
-import { groupsWeekGrid, teacherGroupIds } from "./views";
-import type { WeekGrid } from "./week-grid";
+import type { PeriodGrid } from "./period-grid";
+import { myPeriodView, teacherGroupIds, type DaySlot } from "./views";
 
-export type MyTimetable = { grid: WeekGrid | null; message?: string };
+export type MyTimetable = { grid: PeriodGrid | null; message?: string; slots?: DaySlot[] };
 
 export const NOT_PUBLISHED = "Timetable not published yet";
 
@@ -44,6 +45,10 @@ async function isEnrolledStudent(userId: string): Promise<boolean> {
   return student?.status === "ENROLLED";
 }
 
+function result(view: { grid: PeriodGrid; slots: DaySlot[] }): ActionResult<MyTimetable> {
+  return { success: true, data: view.grid.rows.length > 0 ? view : { grid: null, message: NOT_PUBLISHED } };
+}
+
 /** The timetable of one user in one session (callers have checked the permission). */
 export async function myTimetableFor(
   user: { userId: string; role: Role },
@@ -57,8 +62,7 @@ export async function myTimetableFor(
     const faculty = await prisma.faculty.findUnique({ where: { userId: user.userId }, select: { id: true } });
     if (!faculty) return { success: true, data: { grid: null, message: NOT_PUBLISHED } };
     const groupIds = await teacherGroupIds(prisma, session.id, faculty.id);
-    const grid = await groupsWeekGrid(prisma, title, session.id, groupIds, "PUBLISHED");
-    return { success: true, data: grid.cells.length > 0 ? { grid } : { grid: null, message: NOT_PUBLISHED } };
+    return result(await myPeriodView(prisma, title, session.id, groupIds, { kind: "teacher" }));
   }
   if (user.role !== "STUDENT") return { success: false, error: "Forbidden", code: "FORBIDDEN" };
 
@@ -66,19 +70,22 @@ export async function myTimetableFor(
   if (!student || student.status !== "ENROLLED") return FORBIDDEN_STUDENT;
   const enrollment = await prisma.studentEnrollment.findFirst({
     where: { studentId: student.id, sessionId: session.id, status: "ACTIVE" },
-    select: { sectionId: true, registeredCourses: { where: { status: "ACTIVE" }, select: { courseId: true } } },
+    select: { sectionId: true, section: { select: { name: true } } },
   });
-  if (!enrollment?.sectionId) {
+  if (!enrollment?.sectionId || !enrollment.section) {
     return { success: true, data: { grid: null, message: "You have not been placed in a section yet" } };
   }
+  // The whole section: every group it belongs to (clarification 2026-12-01), never another section's
   const memberships = await prisma.classGroupSection.findMany({
     where: { sectionId: enrollment.sectionId, sessionId: session.id },
-    select: { classGroupId: true, courseId: true, classGroup: { select: { course: { select: { isCompulsory: true } } } } },
+    select: { classGroupId: true },
   });
-  const registered = new Set(enrollment.registeredCourses.map((r) => r.courseId));
-  const groupIds = memberships
-    .filter((m) => m.classGroup.course.isCompulsory || registered.has(m.courseId))
-    .map((m) => m.classGroupId);
-  const grid = await groupsWeekGrid(prisma, title, session.id, groupIds, "PUBLISHED", { sectionId: enrollment.sectionId });
-  return { success: true, data: grid.cells.length > 0 ? { grid } : { grid: null, message: NOT_PUBLISHED } };
+  const groupIds = [...new Set(memberships.map((m) => m.classGroupId))];
+  return result(
+    await myPeriodView(prisma, title, session.id, groupIds, {
+      kind: "section",
+      sectionId: enrollment.sectionId,
+      sectionName: enrollment.section.name,
+    })
+  );
 }

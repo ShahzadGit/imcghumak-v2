@@ -30,8 +30,8 @@ import {
 } from "@/lib/validations/timetable";
 import type { Prisma } from "@prisma/client";
 
-const PERIODS_PATH = "/dashboard/admin/academic-setup/periods";
-const TIMETABLE_PATH = "/dashboard/admin/academic-setup/timetable";
+const PERIODS_PATH = "/dashboard/admin/schedule/periods";
+const TIMETABLE_PATH = "/dashboard/admin/schedule/timetable";
 
 type Tx = Prisma.TransactionClient;
 

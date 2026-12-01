@@ -18,7 +18,8 @@ export async function TodayClasses({ href }: { href: string }) {
   const res = await getMyTimetable();
   const day = today();
   if (!res.success) return <p className="text-sm text-muted-foreground">{res.error}</p>;
-  const cells = res.data.grid && day ? res.data.grid.cells.filter((c) => c.day === day) : [];
+  // Per-day PUBLISHED rows (the grid itself has no day columns since P3b)
+  const cells = res.data.grid && day ? (res.data.slots ?? []).filter((c) => c.day === day) : [];
 
   return (
     <div className="space-y-3">

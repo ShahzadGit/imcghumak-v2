@@ -386,3 +386,7 @@ Lifecycle of an entry: created as DRAFT → edited, moved or deleted freely (eac
 | Section's period set | `Section.shift ?? Program.defaultShift` → `ShiftSchedule(sessionId)` → `PeriodSet` |
 | Teacher load | Σ `Course.weeklyPeriods` over ACTIVE assignments, a combined group counted once; scheduled = count of DRAFT entries |
 | Unpublished changes (section) | difference between the DRAFT and PUBLISHED sets of the section's groups |
+
+## P3b — Period-wise timetable (2026-12-01, research D9)
+
+No schema change and no migration. `TimetableEntry` keeps one row per day. A **placement** (class group + period + room + set of days, per state) is derived in `lib/timetable/placements.ts`; an "all days" placement has one row for each day of the section's period set. Practicals are ordinary courses (e.g. "Physics Practical") with their own `weeklyPeriods` (usually 1–2) and assignment.

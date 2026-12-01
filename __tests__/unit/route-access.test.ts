@@ -53,7 +53,30 @@ describe("canAccessRoute", () => {
     expect(canAccessRoute("STUDENT", "/dashboard/student/admissions")).toBe(true);
   });
 
+  it("lets ADMIN and STAFF into the Schedule menu, but not FACULTY or STUDENT (FR-063)", () => {
+    for (const p of ["/dashboard/admin/schedule", "/dashboard/admin/schedule/timetable", "/dashboard/admin/schedule/timetable/print"]) {
+      expect(canAccessRoute("ADMIN", p)).toBe(true);
+      expect(canAccessRoute("STAFF", p)).toBe(true);
+      expect(canAccessRoute("FACULTY", p)).toBe(false);
+      expect(canAccessRoute("STUDENT", p)).toBe(false);
+    }
+    expect(canAccessRoute("STAFF", "/dashboard/admin/schedulex")).toBe(false);
+  });
+
   it("allows unmapped dashboard paths (handled elsewhere)", () => {
     expect(canAccessRoute("STUDENT", "/dashboard")).toBe(true);
+  });
+});
+
+describe("Schedule and Academic Setup tabs (FR-063)", () => {
+  it("moves Periods & shifts, Rooms and Timetable from Academic Setup to Schedule", async () => {
+    const { ACADEMIC_SETUP_TABS } = await import("@/lib/academic-setup/tabs");
+    const { SCHEDULE_TABS } = await import("@/lib/schedule/tabs");
+    expect(ACADEMIC_SETUP_TABS.some((t) => /\/(periods|rooms|timetable)$/.test(t.href))).toBe(false);
+    expect(SCHEDULE_TABS.map((t) => [t.label, t.href])).toEqual([
+      ["Periods & shifts", "/dashboard/admin/schedule/periods"],
+      ["Rooms", "/dashboard/admin/schedule/rooms"],
+      ["Timetable", "/dashboard/admin/schedule/timetable"],
+    ]);
   });
 });

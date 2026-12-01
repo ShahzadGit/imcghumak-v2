@@ -8,11 +8,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export function AcademicSetupTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
+export function AcademicSetupTabs({
+  tabs,
+  label = "Academic setup navigation",
+}: {
+  tabs: { href: string; label: string }[];
+  /** Accessible name of the tab bar (the Schedule menu reuses this component) */
+  label?: string;
+}) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex overflow-x-auto border-b" aria-label="Academic setup navigation">
+    <nav className="flex overflow-x-auto border-b" aria-label={label}>
       {tabs.map((tab) => {
         const isActive = pathname.startsWith(tab.href);
         return (

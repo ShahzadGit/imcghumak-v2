@@ -21,8 +21,8 @@ import {
   savePeriodSet,
   setProgramDefaultShift,
   setSectionShift,
-} from "@/app/(dashboard)/dashboard/admin/academic-setup/periods/actions";
-import { deleteRoom, saveRoom } from "@/app/(dashboard)/dashboard/admin/academic-setup/rooms/actions";
+} from "@/app/(dashboard)/dashboard/admin/schedule/periods/actions";
+import { deleteRoom, saveRoom } from "@/app/(dashboard)/dashboard/admin/schedule/rooms/actions";
 import { sectionPeriodSet } from "@/lib/timetable/context";
 
 let staff: Awaited<ReturnType<typeof createUser>>;

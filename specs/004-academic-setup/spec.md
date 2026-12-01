@@ -26,6 +26,15 @@ Admission (feature 002) ends with an approved application. There is no step that
 - Q: Post-tasks analysis fixes (defaults applied, 2026-11-29) → A: Every timetable entry needs a room when saved. A default shift per program is recommended, not mandatory (the "No shift" message covers its absence). Printing a view (including save-as-PDF) satisfies export. Roll-number retirement on withdrawal belongs to the withdrawal feature (005). Enrollment registers the discipline's current compulsory courses for the level plus the approved electives. Reversal is also blocked once attendance or results exist.
 - Q: Final consistency check (defaults applied without asking) → A: Enrollment targets the admission window's session (FR-010, FR-012); locking only fixes who is numbered in the first roll-number run (FR-024); changing electives within a discipline is allowed (FR-033); a discipline change mid-session moves the student to the new discipline's unsectioned list; combined classes may span disciplines within one level (FR-043); simultaneous roll-number runs can never issue the same serial; elective or discipline changes trigger clash re-checks (FR-059).
 
+### Session 2026-12-01
+
+- Q: How is a timetable laid out at this college? → A: Period-wise, not day-wise. A theory course is taught to a section in the same period, by the same teacher, in the same room or lab, on every working day of the week, so a teacher can never be in two of their sections in the same period. Grids show periods as columns and no day names; day names appear only for placements that do not run every day (mainly practicals). (Replaces the earlier "grid of days against periods".)
+- Q: How are practicals handled? → A: A practical is a separate course (e.g. "Physics Practical") with its own teacher assignment and its own weekly target (usually 1–2 periods). It is placed in a period on the specific days chosen. No schema change is needed.
+- Q: What does a student see in "My timetable"? → A: Their own section's whole timetable: compulsory courses, every elective taught to the section and practicals. A student never sees another section's timetable. (Replaces "only the electives they are registered for".)
+- Q: Where do the period, room and timetable screens live? → A: Under a new admin "Schedule" menu at `/dashboard/admin/schedule/...` with its own tabs (Periods & shifts, Rooms, Timetable), no longer under Academic Setup. Admin and Staff can use it.
+- Q: In the master grid, what does Save and Publish cover? → A: Save stores every change in the grid (all sections of the level and shift) at once and is refused as a whole if any hard clash remains. Publish offers "Publish all" and a per-section option; only sections with unpublished changes are published, and publishing is still refused for a section that has clashes.
+- Q: In a teacher's load view, how many rows does a section get when the teacher teaches it two courses (e.g. Physics and Physics Practical)? → A: One row per section. Each course appears in its own period cell(s), and the periods/week column shows a figure for each course and the section total (e.g. "Physics 6 + Physics Practical 2 = 8"). A combined class is its own row listing its sections.
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Confirm enrollment of approved applicants (Priority: P1)
@@ -145,38 +154,39 @@ An Admin or Staff member defines one or more period sets (e.g. "HSSC Morning": P
 
 ### User Story 7 - Build the timetable with clash tracking (Priority: P3)
 
-An Admin or Staff member opens the timetable for a section. It shows a grid of days against that section's periods. They place one of the section's assigned courses, or a combined class it belongs to, into a cell and pick a room. The teacher comes from the course's active assignment. As they work, the grid immediately marks clashes and warnings, and saving is refused while a hard clash remains.
+An Admin or Staff member opens Schedule → Timetable and picks a session, a program level and a shift. The screen is a **master grid**: one row per section of that level on that shift, one column per period (no day columns). They place one of a section's assigned courses, or a combined class it belongs to, into a section's period cell and pick a room. By default the placement runs on **every working day** of the period set, in the same room, with the course's active teacher. For a practical (a separate course with a small weekly target) they pick the days instead, e.g. Tue and Thu; one period cell can hold a theory course on some days and a practical on the others. Because each column is one period, a teacher who appears twice in a column is visibly double-booked. The grid marks clashes and warnings as they work, and saving is refused while a hard clash remains.
 
 **Why this priority**: A usable, clash-free timetable is the end goal of the setup. It depends on stories 2, 5 and 6.
 
-**Independent Test**: Put Teacher X in ICS-A Monday P1, then try to put Teacher X in PreMed-A Monday P1 and confirm it is blocked as a teacher clash. Schedule a combined Statistics class for ICS-A and ICS-B in one room and confirm it is allowed. Confirm a course scheduled fewer times than its weekly target shows a warning.
+**Independent Test**: Put Teacher X's Physics in ICS-A P1 (all days), then try to put Teacher X's Physics in ICS-B P1 and confirm it is blocked as a teacher clash. Place a Physics Practical for ICS-A in P6 on Tue and Thu only, and confirm the cell shows the day names and the course counts 2 periods/week. Schedule a combined Statistics class for ICS-A and ICS-B in one room and confirm it is allowed. Confirm a course scheduled fewer times than its weekly target shows a warning.
 
 **Acceptance Scenarios**:
 
-1. **Given** a teacher already teaching at a given time, **When** another entry puts that teacher in an overlapping time (even in a different period set, compared by clock time), **Then** a teacher clash is shown and saving is blocked.
-2. **Given** a room already booked at a given time, **When** another entry books it at an overlapping time, **Then** a room clash is shown and saving is blocked, unless both are the same combined class.
-3. **Given** a section with a compulsory course at a given time, **When** another entry for that section is placed at an overlapping time, **Then** a section clash is shown and saving is blocked.
-4. **Given** two elective classes at the same time for the same section, **When** no student in the section takes both electives, **Then** the entries are allowed (students split to different rooms). **When** any student takes both, **Then** a student clash is shown with the number of students affected, and saving is blocked.
-5. **Given** a combined class scheduled once, **When** it is placed, **Then** it appears in every member section's grid at that time and uses one teacher and one room.
-6. **Given** a course with a weekly target of 6 periods scheduled 4 times, **When** viewing the section, **Then** a non-blocking warning shows "4 of 6". Warnings also flag a teacher over the daily period limit and a lab course that needs consecutive periods but is not placed that way.
-7. **Given** a teacher reassigned in Story 5, **When** the timetable is viewed, **Then** the entries for that course-section show the new teacher, and the system re-checks for clashes and flags any new ones.
-8. **Given** a section that has been fully scheduled, **When** a user switches to the teacher view or room view, **Then** they see that teacher's or room's weekly grid, and can print or export any of the three views to a print-friendly layout.
-9. **Given** a saved entry, **When** a teacher asks for it to move from Monday P2 to Wednesday P4 and Staff moves it, **Then** the move is clash-checked, saved, and recorded in the audit with who made it and when. Deleting an entry removes it from every affected grid, including combined-class member sections.
+1. **Given** a teacher already teaching in a period, **When** another placement puts that teacher in an overlapping time on any shared day (even in a different period set, compared by clock time), **Then** a teacher clash is shown, naming the day(s) if they are not all days, and saving is blocked.
+2. **Given** a room already booked at a given time, **When** another placement books it at an overlapping time on a shared day, **Then** a room clash is shown and saving is blocked, unless both are the same combined class.
+3. **Given** a section with a compulsory course in a period, **When** another placement for that section is put in the same period on a shared day, **Then** a section clash is shown and saving is blocked.
+4. **Given** two elective classes at the same time for the same section, **When** no student in the section takes both electives, **Then** the placements are allowed (students split to different rooms) and the cell shows both. **When** any student takes both, **Then** a student clash is shown with the number of students affected, and saving is blocked.
+5. **Given** a combined class placed once, **When** it is placed, **Then** it appears in every member section's row in that period and uses one teacher and one room.
+6. **Given** a course with a weekly target of 6 periods placed on 4 days, **When** viewing the grid, **Then** a non-blocking warning shows "4 of 6". A theory placement on all 6 days of a Mon–Sat set counts 6. Warnings also flag a teacher over the daily period limit and a lab course that needs consecutive periods but is not placed that way.
+7. **Given** a teacher reassigned in Story 5, **When** the timetable is viewed, **Then** the placements for that course-section show the new teacher, and the system re-checks for clashes and flags any new ones.
+8. **Given** a level that has been fully scheduled, **When** a user switches to the section, teacher or room view, **Then** they see it laid out by period (Story 8 layout; day names only on placements that do not run every day), and can print any of the views to a print-friendly layout.
+9. **Given** a saved placement, **When** a teacher asks for Physics to move from P2 to P4, **Then** Staff moves it (all its days and its room move together), the move is clash-checked, saved, and recorded in the audit with who made it and when. Staff can also change a placement's days or room. Deleting a placement removes it from every affected row, including combined-class member sections.
+10. **Given** a section whose period cell holds Physics on Mon–Thu, **When** Staff places Physics Practical in the same cell on Fri–Sat, **Then** both are kept and the cell shows "Physics (Mon–Thu)" and "Physics Practical (Fri, Sat)". Putting the practical on Wed instead is a section clash.
 
 ---
 
 ### User Story 8 - Teachers and students see their own timetable (Priority: P3)
 
-A teacher opens their dashboard and sees their weekly classes: course, section or combined class, room and time. An enrolled student sees their section's weekly timetable, showing only the electives they take.
+A teacher opens their dashboard and sees their load as a table: one row per section they teach (a combined class is one row listing its sections), one column per period showing the course and room, a "periods/week" column per row, and a grand total. There are no day columns; a placement that does not run every day (e.g. a practical) shows its day names in the cell. An enrolled student sees their own section's timetable laid out by period: compulsory courses, all the section's electives and practicals, with teacher and room, and day names only on practicals and other part-week placements.
 
 **Why this priority**: People get the timetable without printed copies, and the teacher view is the starting point for attendance marking (feature 003).
 
-**Independent Test**: Schedule classes for ICS-A including a combined Statistics class, then log in as the Statistics teacher and as an ICS-A student who takes Physics (not Statistics), and check that each sees exactly their own classes.
+**Independent Test**: Schedule Physics for ICS-A (P1, all days) and ICS-B (P3, all days), a Physics Practical for ICS-A (P6, Tue and Thu) and a combined Statistics class for ICS-A + ICS-B. Log in as the Physics teacher (also assigned ICS-A's Physics Practical) and check the load table has one ICS-A row showing "Physics 6 + Physics Practical 2 = 8", an ICS-B row with 6, and a grand total of 14. Log in as an ICS-A student who takes Physics (not Statistics) and check they see the whole ICS-A timetable, including Statistics, and nothing from other sections.
 
 **Acceptance Scenarios**:
 
-1. **Given** a teacher with scheduled classes, **When** they open "My timetable", **Then** they see every class they teach that week. A combined class appears once, listing all its sections.
-2. **Given** a student registered for Physics but not Statistics, **When** they open "My timetable", **Then** they see their section's compulsory classes and Physics, but not Statistics.
+1. **Given** a teacher with scheduled classes, **When** they open "My timetable", **Then** they see one row per section (or combined class) with the course and room in each period, periods per week for each row, and a grand total for the week. A combined class appears once, listing all its sections.
+2. **Given** a student registered for Physics but not Statistics, **When** they open "My timetable", **Then** they see their section's whole timetable (compulsory courses, Physics, Statistics and practicals), and never another section's.
 3. **Given** a teacher reassigned away from a course, **When** the section is next published and they open "My timetable", **Then** that course no longer appears for them, and it appears for the new teacher.
 4. **Given** Staff moved an entry but have not published the section again, **When** a student opens "My timetable", **Then** they still see the last published version.
 5. **Given** nothing scheduled yet, **When** a teacher or student opens "My timetable", **Then** they see a message saying the timetable has not been published yet.
@@ -198,6 +208,9 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **Two users generating roll numbers for the same scope at once**: the system makes sure no serial is issued twice. The second run either waits for the first or is refused and asked to retry.
 - **Two users editing the same section's timetable at once**: whoever saves second, if their change now clashes, has the save refused with the current clash shown. Nobody's work is silently overwritten.
 - **Combined class whose member sections use different period sets**: allowed only if the chosen slot covers the same clock time in each set. Otherwise it is refused.
+- **Theory and practical sharing a period cell**: allowed when their days do not overlap (e.g. Physics Mon–Thu, Physics Practical Fri–Sat). If they overlap, it is a section clash unless both are electives with no student in common.
+- **A placement that clashes on only some of its days**: the whole placement is refused, and the clash names the days affected.
+- **Sections of one level on different shifts**: the master grid shows one shift at a time; a section appears under its own shift (or the program default).
 - **Publishing a section with an unpublished combined-class change**: the change is shared by every member section, so publishing it publishes it for all of them. The user is warned and shown the affected sections first.
 
 ## Requirements _(mandatory)_
@@ -254,7 +267,8 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **FR-050**: Users MUST be able to create, edit and deactivate period sets: named, ordered periods with start and end times, optional break periods, and the weekdays they apply to. Periods within a set MUST NOT overlap.
 - **FR-051**: Admin/Staff MUST be able to define shifts (e.g. Morning, Evening), each linked to one period set per session. Each program SHOULD have a default shift. Each section MAY be given its own shift. A section's timetable grid uses its shift's periods, or the program's default shift if it has none; if neither exists, the "No shift" message applies.
 - **FR-052**: Users MUST be able to create, update and deactivate rooms with: name (unique within a building), building/block, floor, type, capacity and an in-use flag. Room types (classroom, lab, hall by default) MUST be customizable by Admin/Staff. Only rooms in the register MAY be used in the timetable. Rooms used by entries MUST NOT be deleted, only deactivated.
-- **FR-053**: The timetable screen MUST show a section's week as a grid of days against that section's periods, and MUST let users create, edit, move and delete entries (an assigned course or combined class, in a non-break cell, with a room; saving an entry without a room MUST be refused) at any time. Entries are stored records, and every change is clash-checked and audited.
+- **FR-053**: The timetable screen MUST show, for a chosen session, program level and shift, a master grid of that level's sections (rows) against the shift's periods (columns), with no day columns. Users MUST be able to create, edit, move and delete **placements** at any time. A placement is an assigned course or combined class in one non-break period of a section, with one room (saving without a room MUST be refused) and a set of days that defaults to every day of the period set; users MAY narrow the days (e.g. a practical on Tue and Thu). A period cell MAY hold several placements on different days, or electives on the same days (FR-055). Each placement is stored as one entry per day, every change is clash-checked and audited, and moving a placement moves all its days and its room together.
+- **FR-053a**: A practical MUST be set up as a separate course (e.g. "Physics Practical") with its own teacher assignment and weekly target (usually 1–2). It needs no special type: any placement whose days are not the whole week is labelled with its day names wherever it is shown.
 - **FR-054**: Each timetable entry MUST follow the course's active teacher assignment, so a reassignment shows up on the timetable without re-entering anything.
 - **FR-055**: The system MUST detect, as the user works and again on save, these hard clashes at overlapping clock times, and MUST refuse to save while any remain:
   - the same teacher booked twice, unless it is the same combined class;
@@ -263,11 +277,16 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
   - any single student booked twice.
 - **FR-056**: The system MUST show non-blocking warnings for: a course scheduled more or fewer times than its weekly target; a teacher over the configurable daily period limit; a lab course meant to use consecutive periods but not placed that way; a room whose capacity is smaller than the class size; and a room marked out of use.
 - **FR-057**: Users MUST be able to set a weekly period target per course per program level, and mark a course as needing consecutive (double) periods.
-- **FR-058**: Users MUST be able to view the timetable by section, by teacher and by room, and print or export each view in a print-friendly layout. Printing, including the browser's save-as-PDF, satisfies export.
+- **FR-058**: Users MUST be able to view and print the timetable by section, by teacher and by room, all laid out by period with no day columns (day names only on placements that do not run every day):
+  - **Section view**: the section's periods with course, teacher and room in each cell.
+  - **Teacher view (load)**: one row per section or combined class the teacher teaches (several courses to one section share one row, each in its own period cells), the course and room in each period, periods per week for each course and the row total, and a grand total.
+  - **Room view**: one row per section/class using the room, the course in each period, and periods per week.
+  Printing, including the browser's save-as-PDF, satisfies export.
 - **FR-059**: Whenever a change could create clashes elsewhere (a reassignment, a period time change, a room taken out of use, a student's elective or discipline change), the system MUST re-check the affected entries and flag any new clashes.
-- **FR-060**: Faculty MUST see a read-only "My timetable" on their dashboard showing their own weekly classes (course, section(s), room, time) for the active session (a timetable built for an upcoming session appears once that session becomes active). Enrolled students MUST see a read-only "My timetable" showing their section's classes, including only the electives they are registered for.
+- **FR-060**: Faculty MUST see a read-only "My timetable" in the teacher view (load) layout of FR-058 for their own classes in the active session (a timetable built for an upcoming session appears once that session becomes active). Enrolled students MUST see a read-only "My timetable" in the section view layout showing their own section's whole timetable: compulsory courses, all electives taught to the section and practicals. A student MUST NOT be able to see any other section's timetable.
 - **FR-061**: "My timetable" views MUST show only the last published version of each section's timetable, and MUST show an empty-state message ("timetable not published yet") when nothing has been published.
-- **FR-062**: Admin/Staff MUST be able to publish a section's timetable. Publishing MUST be refused while that section has hard clashes. Edits after publishing MUST stay as unpublished changes, clearly marked on the Admin/Staff grid, until published again. Admin/Staff MUST be able to discard unpublished changes and return to the published version.
+- **FR-062**: Admin/Staff MUST be able to publish a section's timetable from the master grid, either one section or "Publish all" (every section in the grid that has unpublished changes). Saving stores the whole grid at once. Publishing MUST be refused for any section that has hard clashes. Edits after publishing MUST stay as unpublished changes, clearly marked on the Admin/Staff grid, until published again. Admin/Staff MUST be able to discard unpublished changes and return to the published version.
+- **FR-063**: Period sets and shifts, rooms, and the timetable (with its print page) MUST live under an admin "Schedule" menu at `/dashboard/admin/schedule/...` with their own tabs, available to Admin and Staff. They are removed from the Academic Setup tabs, and the old Academic Setup addresses redirect to the new ones.
 
 **Audit**
 
@@ -289,6 +308,7 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **Room** (new): name, building/block, floor, type, capacity, in-use flag.
 - **Room Type** (new): a customizable list (classroom, lab, hall, …).
 - **Timetable Entry** (existing, reshaped): a course or combined class in a period on a day, in a room, tied to the active teacher assignment rather than holding its own copy of the teacher.
+- **Placement** (derived, not stored separately): the entries of one class (course-section or combined class) in one period with one room, shown and edited as a single item with its set of days ("all days" or e.g. "Tue, Thu").
 - **Course Schedule Target** (new attributes, stored on Course): weekly period target and "needs consecutive periods" flag for a course at a program level. A course belongs to one program level, so no separate table is needed.
 
 ## Success Criteria _(mandatory)_
@@ -301,7 +321,7 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - **SC-004**: An Admin can fill the teacher assignments for one program level (about 6 sections × 8 courses) in under 15 minutes.
 - **SC-005**: A saved timetable contains zero hard clashes (teacher, room, section or student), checked across all sections and period sets.
 - **SC-006**: Clash feedback appears within 1 second of placing or moving an entry.
-- **SC-007**: Staff can build a full weekly timetable for one section in under 20 minutes on first use without help.
+- **SC-007**: Staff can build a full weekly timetable for one section in under 20 minutes on first use without help; a theory course needs one placement for the whole week.
 - **SC-008**: Printed section, teacher and room timetables fit on one A4 landscape page each and are readable without zooming.
 - **SC-009**: After this feature, attendance (feature 003) has everything it needs: every enrolled student in a section with a roll number, and every course-section with an active teacher.
 
@@ -314,6 +334,7 @@ A teacher opens their dashboard and sees their weekly classes: course, section o
 - Default limits: 30 periods per week per teacher, 6 periods per day. Both are configurable by Admin.
 - Each section's timetable has two states: published (what teachers and students see) and unpublished changes (the Admin/Staff working copy). No older versions are kept beyond the audit trail, and there are no effective dates.
 - Teacher time-off and preferences are not considered by the clash checker.
+- Timetables are period-wise: a theory course usually runs in the same period, with the same teacher and room, on every working day of its period set. Placements on only some days are the exception (practicals, or a course whose weekly target is below the number of working days).
 - Programs, levels, disciplines, courses and sessions are managed by the existing academic screens and are not changed by this feature, apart from adding course schedule targets.
 
 ## Dependencies

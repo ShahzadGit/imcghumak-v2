@@ -9,6 +9,8 @@ export const DASHBOARD_ROLE_MAP: Readonly<Record<string, readonly Role[]>> = {
   "/dashboard/admin": ["ADMIN"],
   // 004-academic-setup: STAFF may enroll, section, number and timetable (FR-002)
   "/dashboard/admin/academic-setup": ["ADMIN", "STAFF"],
+  // 004-academic-setup P3b: Schedule menu (periods & shifts, rooms, timetable) for ADMIN and STAFF (FR-063)
+  "/dashboard/admin/schedule": ["ADMIN", "STAFF"],
   // 004-academic-setup: STAFF approves applications with electives (FR-017)
   "/dashboard/admin/admissions/applications": ["ADMIN", "STAFF"],
   "/dashboard/faculty": ["ADMIN", "FACULTY"],

@@ -1,11 +1,11 @@
 // ============================================
-// T085 (004-academic-setup P3): student "My timetable" (US8; FR-060, FR-061)
-// ENROLLED students only: their section's compulsory classes plus their own electives, PUBLISHED only.
+// T085, T112 (004-academic-setup P3b): student "My timetable" (US8; FR-060, FR-061)
+// ENROLLED students only: their own section's whole timetable (P3b, period-wise), PUBLISHED only.
 // ============================================
 
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { WeekGrid } from "@/components/timetable/WeekGrid";
+import { PeriodGrid } from "@/components/timetable/PeriodGrid";
 import { getMyTimetable } from "@/lib/timetable/my-timetable";
 
 export const metadata = {
@@ -31,14 +31,14 @@ export default async function StudentTimetablePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My timetable</h1>
-        <p className="text-muted-foreground">Your published classes this session.</p>
+        <p className="text-muted-foreground">Your section&apos;s published timetable, by period. Days are shown only for classes that do not run every day, such as practicals.</p>
       </div>
       {!res.success ? (
         <p role="alert" className="text-destructive">
           {res.error}
         </p>
       ) : res.data.grid ? (
-        <WeekGrid grid={res.data.grid} />
+        <PeriodGrid grid={res.data.grid} hide={{ sections: true }} />
       ) : (
         <p className="rounded-md border p-6 text-center text-muted-foreground">{res.data.message}</p>
       )}

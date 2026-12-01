@@ -1,7 +1,7 @@
 // ============================================
 // T069 (004-academic-setup P3): period set, shift and timetable schemas
 // FR-050, FR-051, FR-053, FR-058, FR-062. Shared by server actions and client forms (Art. VI 6.2).
-// Contract: specs/004-academic-setup/contracts/p3-timetable.ts
+// Contracts: specs/004-academic-setup/contracts/p3-timetable.ts, p3b-period-grid.ts
 // ============================================
 
 import { z } from "zod";
@@ -90,49 +90,54 @@ export type ProgramDefaultShiftInput = z.input<typeof programDefaultShiftSchema>
 export const sectionShiftSchema = z.object({ sectionId: id("Section"), shiftId: optionalId });
 export type SectionShiftInput = z.input<typeof sectionShiftSchema>;
 
-// ---------- Timetable (US7) ----------
+// ---------- Timetable (US7): period-wise master grid (P3b; FR-053, FR-053a, FR-062, research D9) ----------
 
-export const sectionTimetableQuerySchema = z.object({ sessionId: id("Session"), sectionId: id("Section") });
-export type SectionTimetableQueryInput = z.input<typeof sectionTimetableQuerySchema>;
+export const masterGridQuerySchema = z.object({
+  sessionId: id("Session"),
+  programLevelId: id("Level"),
+  shiftId: id("Shift"),
+});
+export type MasterGridQueryInput = z.input<typeof masterGridQuerySchema>;
 
-export const saveSectionTimetableSchema = z
-  .object({
-    sessionId: id("Session"),
-    sectionId: id("Section"),
+/** One class group in one period with one room, on a set of days (every day by default). */
+export const gridPlacementSchema = z.object({
+  classGroupId: id("Class"),
+  periodId: id("Period"),
+  // FR-053: every placement needs a room before it can be saved
+  roomId: z.preprocess((v) => (v === null || v === "" ? undefined : v), id("Room").optional()).refine(
+    (v) => v !== undefined,
+    "Every class needs a room before saving"
+  ),
+  days: z.array(daySchema).min(1, "Choose at least one day").max(6, "Too many days"),
+});
+export type GridPlacementFormInput = z.input<typeof gridPlacementSchema>;
+
+export const saveMasterGridSchema = masterGridQuerySchema
+  .extend({
     version: z.string().max(64),
-    entries: z
-      .array(
-        z.object({
-          classGroupId: id("Class"),
-          day: daySchema,
-          periodId: id("Period"),
-          // FR-053: every entry needs a room before it can be saved
-          roomId: z.preprocess((v) => (v === null || v === "" ? undefined : v), id("Room").optional()).refine(
-            (v) => v !== undefined,
-            "Every class needs a room before saving"
-          ),
-        })
-      )
-      .max(500, "Too many entries"),
+    placements: z.array(gridPlacementSchema).max(400, "Too many classes in one grid"),
   })
   .superRefine((input, ctx) => {
     const seen = new Set<string>();
-    input.entries.forEach((e, i) => {
-      const k = `${e.classGroupId}|${e.day}|${e.periodId}`;
-      if (seen.has(k)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A class is placed twice in one slot", path: ["entries", i] });
+    input.placements.forEach((p, i) => {
+      for (const d of p.days) {
+        const k = `${p.classGroupId}|${p.periodId}|${d}`;
+        if (seen.has(k)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A class is placed twice in one period on the same day", path: ["placements", i] });
+          return;
+        }
+        seen.add(k);
       }
-      seen.add(k);
     });
   });
-export type SaveSectionTimetableInput = z.input<typeof saveSectionTimetableSchema>;
+export type SaveMasterGridInput = z.input<typeof saveMasterGridSchema>;
 
-export const publishSectionSchema = z.object({
+export const publishSectionsSchema = z.object({
   sessionId: id("Session"),
-  sectionId: id("Section"),
+  sectionIds: z.array(id("Section")).min(1, "Choose at least one section").max(100),
   acknowledgeCombined: z.boolean().optional(),
 });
-export type PublishSectionInput = z.input<typeof publishSectionSchema>;
+export type PublishSectionsInput = z.input<typeof publishSectionsSchema>;
 
 export const discardSectionSchema = z.object({ sessionId: id("Session"), sectionId: id("Section") });
 export type DiscardSectionInput = z.input<typeof discardSectionSchema>;
@@ -140,6 +145,7 @@ export type DiscardSectionInput = z.input<typeof discardSectionSchema>;
 export const timetableStateSchema = z.enum(["DRAFT", "PUBLISHED"]);
 
 export const timetableViewSchema = z.union([
+  z.object({ sessionId: id("Session"), state: timetableStateSchema, sectionId: id("Section") }),
   z.object({ sessionId: id("Session"), state: timetableStateSchema, facultyId: z.string().min(1, "Choose a teacher") }),
   z.object({ sessionId: id("Session"), state: timetableStateSchema, roomId: id("Room") }),
 ]);
