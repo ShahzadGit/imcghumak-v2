@@ -1,7 +1,7 @@
 // ============================================
 // T041/T044 (004-academic-setup P1): discipline and elective changes (FR-031, FR-033)
-// Contract: contracts/p1-sectioning-roll-numbers.ts. Clash re-checks (FR-059) arrive with P3 (T121);
-// until then newClashCount is always 0.
+// Contract: contracts/p1-sectioning-roll-numbers.ts. Both changes alter class-group members, so the
+// session's timetable is re-checked and newClashCount reports the clashes that now exist (FR-059, T082).
 // ============================================
 
 "use server";
@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { AUDIT_ACTIONS, writeAudit } from "@/lib/audit";
+import { recheckSession } from "@/lib/timetable/recheck";
 import { requirePermission } from "@/lib/academic-setup/require-permission";
 import { electiveOptions, validateElectiveSelection } from "@/lib/academic-setup/electives";
 import { issueRollNumbers, loadFormat, RollNumberConflict } from "@/lib/academic-setup/roll-number";
@@ -187,7 +188,7 @@ export async function changeElectives(input: ChangeElectivesInput): Promise<Acti
   const { enrollmentId, electiveCourseIds, reason } = parsed.data;
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const newClashCount = await prisma.$transaction(async (tx) => {
       const e = await loadEnrollment(tx, enrollmentId);
       const check = await validateElectiveSelection(
         tx,
@@ -211,9 +212,10 @@ export async function changeElectives(input: ChangeElectivesInput): Promise<Acti
         details: { added, dropped },
         reason,
       });
+      return recheckSession(tx, e.sessionId);
     });
     PATHS.forEach((p) => revalidatePath(p));
-    return { success: true, data: { newClashCount: 0 } };
+    return { success: true, data: { newClashCount } };
   } catch (error) {
     return failFrom(error, "Failed to change the electives");
   }
@@ -234,7 +236,7 @@ export async function changeDiscipline(
   const { enrollmentId, newDisciplineId, electiveCourseIds, rollNumberAction, reason } = parsed.data;
 
   try {
-    const rollNumber = await prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
         const e = await loadEnrollment(tx, enrollmentId);
         const programId = e.programLevel.programId;
@@ -282,7 +284,9 @@ export async function changeDiscipline(
         });
 
         const current = e.student.rollNumber;
-        if (rollNumberAction === "KEEP" || !current) return current;
+        if (rollNumberAction === "KEEP" || !current) {
+          return { rollNumber: current, newClashCount: await recheckSession(tx, e.sessionId) };
+        }
 
         // REISSUE: retire the old number, keep the original admission year, next serial in the new scope
         const record = await tx.rollNumberRecord.findUnique({
@@ -329,12 +333,12 @@ export async function changeDiscipline(
           details: { retired: current, issued: issued.rollNumber, serial: issued.serial, admissionYear },
           reason,
         });
-        return issued.rollNumber;
+        return { rollNumber: issued.rollNumber, newClashCount: await recheckSession(tx, e.sessionId) };
       },
       { maxWait: 10_000, timeout: 30_000 }
     );
     PATHS.forEach((p) => revalidatePath(p));
-    return { success: true, data: { rollNumber, newClashCount: 0 } };
+    return { success: true, data: result };
   } catch (error) {
     return failFrom(error, "Failed to change the discipline");
   }

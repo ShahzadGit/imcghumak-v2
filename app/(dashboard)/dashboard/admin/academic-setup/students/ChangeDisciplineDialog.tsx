@@ -27,7 +27,7 @@ import { ElectiveChecklist } from "./ElectiveChecklist";
 
 interface ChangeDisciplineDialogProps {
   enrollmentId: string | null;
-  onClose: (result: { rollNumber: string | null } | null) => void;
+  onClose: (result: { rollNumber: string | null; newClashCount: number } | null) => void;
 }
 
 export function ChangeDisciplineDialog({ enrollmentId, onClose }: ChangeDisciplineDialogProps) {
@@ -78,7 +78,7 @@ export function ChangeDisciplineDialog({ enrollmentId, onClose }: ChangeDiscipli
         setServerError(res.error);
         return;
       }
-      onClose({ rollNumber: res.data.rollNumber });
+      onClose(res.data);
     });
   }
 

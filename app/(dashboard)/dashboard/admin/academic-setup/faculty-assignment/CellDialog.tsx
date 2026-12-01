@@ -30,6 +30,7 @@ import {
   type AssignmentHistoryRow,
   type GridCell,
 } from "./actions";
+import { clashNotice } from "@/lib/timetable/time";
 import type { AssignmentPermissions } from "./FacultyAssignmentClient";
 
 export type CellTarget = {
@@ -92,7 +93,7 @@ export function CellDialog({ target, sessionId, faculty, permissions, onClose, o
       }
       const name = faculty.find((f) => f.facultyId === data.facultyId)?.name ?? "The teacher";
       const warning = res.data.overWeeklyLimit ? ` Warning: ${name} is now over the weekly limit.` : "";
-      onClose(`${name} now teaches ${where}.${warning}`);
+      onClose(`${name} now teaches ${where}.${warning}${clashNotice(res.data.newClashCount)}`);
     });
   }
 
@@ -105,7 +106,7 @@ export function CellDialog({ target, sessionId, faculty, permissions, onClose, o
         setServerError(res.error);
         return;
       }
-      onClose(`Teacher removed from ${where}.`);
+      onClose(`Teacher removed from ${where}.${clashNotice(res.data.newClashCount)}`);
     });
   }
 

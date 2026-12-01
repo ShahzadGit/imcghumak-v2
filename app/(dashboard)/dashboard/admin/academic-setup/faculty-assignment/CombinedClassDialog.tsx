@@ -30,6 +30,7 @@ import {
   type UpdateCombinedClassInput,
 } from "@/lib/validations/assignment";
 import { createCombinedClass, updateCombinedClass, type AssignmentGrid } from "./actions";
+import { droppedNotice } from "@/lib/timetable/time";
 
 export type CombinedDialogState =
   | { mode: "create" }
@@ -131,7 +132,9 @@ function CreateForm({ grid, sessionId, onClose }: { grid: AssignmentGrid; sessio
       }
       const course = grid.courses.find((c) => c.id === Number(data.courseId));
       const warning = res.data.overWeeklyLimit ? " Warning: the teacher is now over the weekly limit." : "";
-      onClose(`Combined ${course?.code ?? "class"} created for ${data.sectionIds.length} sections.${warning}`);
+      onClose(
+        `Combined ${course?.code ?? "class"} created for ${data.sectionIds.length} sections.${warning}${droppedNotice(res.data.droppedDraftEntries)}`
+      );
     });
   }
 
@@ -263,9 +266,10 @@ function EditForm({
         return;
       }
       onClose(
-        res.data.isCombined
+        (res.data.isCombined
           ? `Combined ${course?.code ?? "class"} now has ${data.sectionIds.length} sections.`
-          : `${course?.code ?? "The class"} is a normal class again; removed sections keep their teacher.`
+          : `${course?.code ?? "The class"} is a normal class again; removed sections keep their teacher.`) +
+          droppedNotice(res.data.droppedDraftEntries)
       );
     });
   }

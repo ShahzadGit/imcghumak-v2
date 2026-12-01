@@ -34,6 +34,7 @@ import { markPendingSchema, moveStudentsSchema, sectionAssignmentSchema } from "
 import { IntakePicker, type IntakeKey } from "../IntakePicker";
 import { ChangeElectivesDialog } from "../students/ChangeElectivesDialog";
 import { ChangeDisciplineDialog } from "../students/ChangeDisciplineDialog";
+import { clashNotice } from "@/lib/timetable/time";
 import {
   applySectionAssignment,
   getSectioningBoard,
@@ -700,9 +701,11 @@ export function SectioningBoard({ options, canLock, canManagePending }: Sectioni
 
       <ChangeElectivesDialog
         enrollmentId={electivesFor}
-        onClose={(changed) => {
+        onClose={(result) => {
           setElectivesFor(null);
-          if (changed && intake) reload(intake, "Electives changed. Section and roll number are unchanged.");
+          if (result && intake) {
+            reload(intake, `Electives changed. Section and roll number are unchanged.${clashNotice(result.newClashCount)}`);
+          }
         }}
       />
       <ChangeDisciplineDialog
@@ -712,7 +715,7 @@ export function SectioningBoard({ options, canLock, canManagePending }: Sectioni
           if (result && intake) {
             reload(
               intake,
-              `Discipline changed; the student is now unsectioned in the new discipline.${result.rollNumber ? ` Roll number: ${result.rollNumber}.` : ""}`
+              `Discipline changed; the student is now unsectioned in the new discipline.${result.rollNumber ? ` Roll number: ${result.rollNumber}.` : ""}${clashNotice(result.newClashCount)}`
             );
           }
         }}

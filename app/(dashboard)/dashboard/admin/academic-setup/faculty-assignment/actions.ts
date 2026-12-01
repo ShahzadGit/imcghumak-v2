@@ -18,9 +18,11 @@ import {
   ensureGroup,
   loadSettings,
   lockSections,
+  scheduledLoad,
   selectGroupMembers,
   teacherLoad,
 } from "@/lib/academic-setup/class-groups";
+import { recheckSession } from "@/lib/timetable/recheck";
 import { SetupError, type ActionResult } from "@/lib/academic-setup/types";
 import {
   academicSettingsSchema,
@@ -55,7 +57,7 @@ export type TeacherLoad = {
   name: string;
   isActive: boolean;
   plannedPeriods: number;
-  /** DRAFT timetable entries; always 0 until the timetable ships (P3) */
+  /** DRAFT timetable entries of the teacher's groups (a combined class counts once) */
   scheduledPeriods: number;
   overWeeklyLimit: boolean;
 };
@@ -269,12 +271,13 @@ async function assertWithin(tx: Tx, groupIds: readonly number[], allowed: readon
 /**
  * Moves the sections' memberships for this course and session into the target group. Sections already in a
  * combined group with sections outside `allowed` are refused, so one change never silently splits another
- * combined class. Groups emptied by the move are deleted.
+ * combined class. Groups emptied by the move are deleted together with their timetable entries; the number
+ * of DRAFT entries dropped is returned so the user is told (contract P2).
  */
 async function absorbSections(
   tx: Tx,
   opts: { targetGroupId: number; courseId: number; sessionId: number; sectionIds: readonly number[]; allowed: readonly number[] }
-): Promise<void> {
+): Promise<number> {
   const memberships = await tx.classGroupSection.findMany({
     where: { courseId: opts.courseId, sessionId: opts.sessionId, sectionId: { in: [...opts.sectionIds] } },
     select: { id: true, classGroupId: true, sectionId: true },
@@ -282,8 +285,11 @@ async function absorbSections(
   const otherGroupIds = [
     ...new Set(memberships.map((m) => m.classGroupId).filter((g) => g !== opts.targetGroupId)),
   ];
+  let dropped = 0;
   if (otherGroupIds.length > 0) {
     await assertWithin(tx, otherGroupIds, opts.allowed);
+    dropped = await tx.timetableEntry.count({ where: { classGroupId: { in: otherGroupIds }, status: "DRAFT" } });
+    await tx.timetableEntry.deleteMany({ where: { classGroupId: { in: otherGroupIds } } });
     await tx.classGroupSection.updateMany({
       where: { classGroupId: { in: otherGroupIds } },
       data: { classGroupId: opts.targetGroupId },
@@ -302,6 +308,7 @@ async function absorbSections(
       })),
     });
   }
+  return dropped;
 }
 
 async function overLimit(tx: Tx, sessionId: number, facultyId: string): Promise<boolean> {
@@ -433,6 +440,7 @@ export async function getAssignmentGrid(input: AssignmentGridQueryInput): Promis
 
     // Load for every teacher with ACTIVE assignments in the session (all levels), plus idle active teachers
     const planned = await teacherLoad(prisma, sessionId, settings.maxTeacherPeriodsPerWeek);
+    const scheduled = await scheduledLoad(prisma, sessionId);
     const loadFaculty = await prisma.faculty.findMany({
       where: { OR: [{ id: { in: [...planned.keys()] } }, { user: { isActive: true } }] },
       select: { id: true, user: { select: { name: true, email: true, isActive: true } } },
@@ -445,7 +453,7 @@ export async function getAssignmentGrid(input: AssignmentGridQueryInput): Promis
           name: displayName(f.user),
           isActive: f.user.isActive,
           plannedPeriods: p?.plannedPeriods ?? 0,
-          scheduledPeriods: 0,
+          scheduledPeriods: scheduled.get(f.id) ?? 0,
           overWeeklyLimit: p?.overWeeklyLimit ?? false,
         };
       })
@@ -517,7 +525,9 @@ export async function getAssignmentHistory(
 
 export async function assignTeacher(
   input: AssignTeacherInput
-): Promise<ActionResult<{ classGroupId: number; previousTeacher: string | null; overWeeklyLimit: boolean }>> {
+): Promise<
+  ActionResult<{ classGroupId: number; previousTeacher: string | null; overWeeklyLimit: boolean; newClashCount: number }>
+> {
   const grant = await requirePermission("assignment.edit");
   if (!grant.ok) return { success: false, error: grant.error, code: grant.code };
   const parsed = assignTeacherSchema.safeParse(input);
@@ -554,6 +564,8 @@ export async function assignTeacher(
           classGroupId: groupId,
           previousTeacher: previous[0] ?? null,
           overWeeklyLimit: await overLimit(tx, sessionId, facultyId),
+          // FR-059: the new teacher may already teach at the times this class is scheduled
+          newClashCount: change.changed ? await recheckSession(tx, sessionId) : 0,
         };
       }, TX_OPTIONS)
     );
@@ -568,7 +580,9 @@ export async function assignTeacher(
 // unassignTeacher — permission: assignment.edit. ACTIVE → INACTIVE for every member section.
 // ============================================
 
-export async function unassignTeacher(input: UnassignTeacherInput): Promise<ActionResult<{ unassigned: number }>> {
+export async function unassignTeacher(
+  input: UnassignTeacherInput
+): Promise<ActionResult<{ unassigned: number; newClashCount: number }>> {
   const grant = await requirePermission("assignment.edit");
   if (!grant.ok) return { success: false, error: grant.error, code: grant.code };
   const parsed = unassignTeacherSchema.safeParse(input);
@@ -576,7 +590,7 @@ export async function unassignTeacher(input: UnassignTeacherInput): Promise<Acti
   const { classGroupId, reason } = parsed.data;
 
   try {
-    const unassigned = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const group = await tx.classGroup.findUnique({
         where: { id: classGroupId },
         select: { id: true, courseId: true, sessionId: true },
@@ -600,10 +614,10 @@ export async function unassignTeacher(input: UnassignTeacherInput): Promise<Acti
         details: { courseId: group.courseId, sectionIds, from: [...new Set(active.map((a) => a.facultyId))], to: null },
         reason: reason || null,
       });
-      return active.length;
+      return { unassigned: active.length, newClashCount: await recheckSession(tx, group.sessionId) };
     }, TX_OPTIONS);
     revalidatePath(ASSIGNMENT_PATH);
-    return { success: true, data: { unassigned } };
+    return { success: true, data: result };
   } catch (error) {
     return failFrom(error, "Failed to remove the teacher");
   }
@@ -652,7 +666,13 @@ export async function createCombinedClass(
             ).id
           : (await tx.classGroup.create({ data: { courseId, sessionId, isCombined: true, name: groupName }, select: { id: true } })).id;
 
-        await absorbSections(tx, { targetGroupId: groupId, courseId, sessionId, sectionIds, allowed: sectionIds });
+        const droppedDraftEntries = await absorbSections(tx, {
+          targetGroupId: groupId,
+          courseId,
+          sessionId,
+          sectionIds,
+          allowed: sectionIds,
+        });
         const change = await assignToGroup(tx, { groupId, sessionId, course, sectionIds, facultyId });
 
         await writeAudit(tx, {
@@ -673,8 +693,8 @@ export async function createCombinedClass(
         });
         return {
           classGroupId: groupId,
-          // Timetable entries arrive in P3; merging will then drop and list DRAFT entries of the merged groups
-          droppedDraftEntries: 0,
+          // DRAFT entries of the groups merged into this one are dropped (the combined class is placed afresh)
+          droppedDraftEntries,
           overWeeklyLimit: await overLimit(tx, sessionId, facultyId),
         };
       }, TX_OPTIONS)
@@ -731,8 +751,9 @@ export async function updateCombinedClass(
           });
         }
 
+        let droppedDraftEntries = 0;
         if (added.length > 0 && teacherRow) {
-          await absorbSections(tx, {
+          droppedDraftEntries = await absorbSections(tx, {
             targetGroupId: classGroupId,
             courseId: group.courseId,
             sessionId: group.sessionId,
@@ -761,7 +782,7 @@ export async function updateCombinedClass(
           sessionId: group.sessionId,
           details: { courseId: group.courseId, sectionIds, added, removed },
         });
-        return { classGroupId, isCombined, droppedDraftEntries: 0 };
+        return { classGroupId, isCombined, droppedDraftEntries };
       }, TX_OPTIONS)
     );
     revalidatePath(ASSIGNMENT_PATH);

@@ -427,6 +427,111 @@ export async function makeEnrolledIntake(opts: {
 }
 
 // --------------------------------------------
+// 004 P3: periods, shifts, rooms, class groups (T074)
+// --------------------------------------------
+
+type DayName = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY";
+
+/**
+ * A period set. `periods` are [label, "HH:mm", "HH:mm", isBreak?]; default: P1 08:00–08:45, P2 08:45–09:30,
+ * Break 09:30–10:00, P3 10:00–10:45 on Monday–Friday.
+ */
+export async function makePeriodSet(
+  opts: { periods?: [string, string, string, boolean?][]; days?: DayName[]; isActive?: boolean } = {}
+) {
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const periods = opts.periods ?? [
+    ["P1", "08:00", "08:45"],
+    ["P2", "08:45", "09:30"],
+    ["Break", "09:30", "10:00", true],
+    ["P3", "10:00", "10:45"],
+  ];
+  return prisma.periodSet.create({
+    data: {
+      name: tagged(`Periods ${uid()}`),
+      days: opts.days ?? ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
+      isActive: opts.isActive ?? true,
+      periods: {
+        create: periods.map(([label, start, end, isBreak], i) => ({
+          sortOrder: i + 1,
+          label,
+          startMinute: toMin(start),
+          endMinute: toMin(end),
+          isBreak: isBreak ?? false,
+        })),
+      },
+    },
+    include: { periods: { orderBy: { sortOrder: "asc" } } },
+  });
+}
+
+/** A shift linked to the period set for the session; optionally set on sections (override). */
+export async function makeShiftFor(opts: { sessionId: number; periodSetId: number; sectionIds?: number[] }) {
+  const shift = await prisma.shift.create({ data: { name: tagged(`Shift ${uid()}`) } });
+  await prisma.shiftSchedule.create({
+    data: { shiftId: shift.id, sessionId: opts.sessionId, periodSetId: opts.periodSetId },
+  });
+  if (opts.sectionIds?.length) {
+    await prisma.section.updateMany({ where: { id: { in: opts.sectionIds } }, data: { shiftId: shift.id } });
+  }
+  return shift;
+}
+
+/** A room in a tagged building (Classroom type unless given). */
+export async function makeRoom(opts: { name?: string; capacity?: number | null; isActive?: boolean; roomTypeId?: number } = {}) {
+  const roomTypeId =
+    opts.roomTypeId ??
+    (await prisma.roomType.upsert({ where: { name: "Classroom" }, create: { name: "Classroom" }, update: {} })).id;
+  return prisma.room.create({
+    data: {
+      name: opts.name ?? `R-${uid()}`,
+      building: tagged("Block"),
+      roomTypeId,
+      capacity: opts.capacity === undefined ? 40 : opts.capacity,
+      isActive: opts.isActive ?? true,
+    },
+  });
+}
+
+/**
+ * A class group for the course over the sections, optionally taught by `facultyId` (ACTIVE assignment per
+ * section, as P2 creates them).
+ */
+export async function makeClassGroup(opts: {
+  courseId: number;
+  programLevelId: number;
+  sessionId: number;
+  sectionIds: number[];
+  facultyId?: string;
+}) {
+  const isCombined = opts.sectionIds.length >= 2;
+  return prisma.classGroup.create({
+    data: {
+      courseId: opts.courseId,
+      sessionId: opts.sessionId,
+      isCombined,
+      name: isCombined ? tagged("Combined") : null,
+      sections: {
+        create: opts.sectionIds.map((sectionId) => ({ sectionId, courseId: opts.courseId, sessionId: opts.sessionId })),
+      },
+      assignedCourses: opts.facultyId
+        ? {
+            create: opts.sectionIds.map((sectionId) => ({
+              facultyId: opts.facultyId!,
+              courseId: opts.courseId,
+              programLevelId: opts.programLevelId,
+              sectionId,
+              sessionId: opts.sessionId,
+              status: "ACTIVE" as const,
+              activeKey: `${opts.courseId}:${sectionId}:${opts.sessionId}`,
+            })),
+          }
+        : undefined,
+    },
+  });
+}
+
+// --------------------------------------------
 // Cleanup — deletes ONLY rows carrying this file's TAG
 // --------------------------------------------
 
@@ -502,9 +607,20 @@ export async function cleanupTag(): Promise<void> {
       ],
     },
   });
+  // 004 P3: timetable entries (Restrict on session/period) go first; groups would cascade them anyway
+  await prisma.timetableEntry.deleteMany({
+    where: { OR: [{ sessionId: { in: sessionIds } }, { classGroup: { course: { programId: { in: programIds } } } }] },
+  });
   await prisma.classGroup.deleteMany({
     where: { OR: [{ sessionId: { in: sessionIds } }, { course: { programId: { in: programIds } } }] },
   });
+  await prisma.shiftSchedule.deleteMany({
+    where: { OR: [{ sessionId: { in: sessionIds } }, { shift: { name: { startsWith: TAG } } }] },
+  });
+  await prisma.room.deleteMany({ where: { OR: [{ building: { startsWith: TAG } }, { name: { startsWith: TAG } }] } });
+  await prisma.roomType.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.periodSet.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.shift.deleteMany({ where: { name: { startsWith: TAG } } });
   // Enrollments (registered courses and pending placements cascade)
   await prisma.studentEnrollment.deleteMany({
     where: { OR: [{ studentId: { in: studentIds } }, { sessionId: { in: sessionIds } }] },

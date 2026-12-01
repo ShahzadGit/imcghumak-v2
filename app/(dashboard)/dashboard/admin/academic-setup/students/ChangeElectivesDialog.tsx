@@ -26,7 +26,8 @@ import { ElectiveChecklist } from "./ElectiveChecklist";
 
 interface ChangeElectivesDialogProps {
   enrollmentId: string | null;
-  onClose: (changed: boolean) => void;
+  /** null = cancelled; otherwise the clashes the change created (FR-059) */
+  onClose: (result: { newClashCount: number } | null) => void;
 }
 
 export function ChangeElectivesDialog({ enrollmentId, onClose }: ChangeElectivesDialogProps) {
@@ -74,12 +75,12 @@ export function ChangeElectivesDialog({ enrollmentId, onClose }: ChangeElectives
         setServerError(res.error);
         return;
       }
-      onClose(true);
+      onClose({ newClashCount: res.data.newClashCount });
     });
   }
 
   return (
-    <Dialog open={enrollmentId !== null} onOpenChange={(open) => !open && onClose(false)}>
+    <Dialog open={enrollmentId !== null} onOpenChange={(open) => !open && onClose(null)}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Change electives</DialogTitle>
@@ -130,7 +131,7 @@ export function ChangeElectivesDialog({ enrollmentId, onClose }: ChangeElectives
         )}
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onClose(false)}>
+          <Button type="button" variant="outline" onClick={() => onClose(null)}>
             Cancel
           </Button>
           <Button type="submit" form={`${ids}-form`} disabled={!options || isSaving}>

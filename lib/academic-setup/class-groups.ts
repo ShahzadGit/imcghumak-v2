@@ -142,7 +142,7 @@ export async function groupMembers(db: Db, groupId: number): Promise<string[]> {
   return selectGroupMembers(group.course, sectionIds, enrollments);
 }
 
-/** Planned load for every teacher with ACTIVE assignments in the session (scheduled load is added in P3). */
+/** Planned load for every teacher with ACTIVE assignments in the session (scheduled load: scheduledLoad). */
 export async function teacherLoad(db: Db, sessionId: number, maxPerWeek?: number): Promise<Map<string, PlannedLoad>> {
   const limit = maxPerWeek ?? (await loadSettings(db)).maxTeacherPeriodsPerWeek;
   const rows = await db.assignedCourse.findMany({
@@ -158,4 +158,30 @@ export async function teacherLoad(db: Db, sessionId: number, maxPerWeek?: number
     })),
     limit
   );
+}
+
+/**
+ * Scheduled periods per teacher (P3, T082): DRAFT timetable entries of the groups they hold an ACTIVE
+ * assignment for. A combined group has one entry per slot, so it counts once.
+ */
+export async function scheduledLoad(db: Db, sessionId: number): Promise<Map<string, number>> {
+  const [assignments, counts] = await Promise.all([
+    db.assignedCourse.findMany({
+      where: { sessionId, status: "ACTIVE", classGroupId: { not: null } },
+      select: { facultyId: true, classGroupId: true },
+      distinct: ["facultyId", "classGroupId"],
+    }),
+    db.timetableEntry.groupBy({
+      by: ["classGroupId"],
+      where: { sessionId, status: "DRAFT" },
+      _count: { _all: true },
+    }),
+  ]);
+  const perGroup = new Map(counts.map((c) => [c.classGroupId, c._count._all]));
+  const result = new Map<string, number>();
+  for (const a of assignments) {
+    const n = perGroup.get(a.classGroupId!) ?? 0;
+    if (n > 0) result.set(a.facultyId, (result.get(a.facultyId) ?? 0) + n);
+  }
+  return result;
 }

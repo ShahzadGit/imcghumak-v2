@@ -13,6 +13,7 @@ import {
   Clock,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TodayClasses } from "@/components/timetable/TodayClasses";
 
 export const metadata = {
   title: "Faculty Dashboard",
@@ -158,10 +159,10 @@ export default async function FacultyDashboardPage() {
               View your class schedule and upcoming academic events.
             </p>
             <a
-              href="/dashboard/faculty/schedule"
+              href="/dashboard/faculty/timetable"
               className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
             >
-              View Schedule
+              View my timetable
             </a>
           </CardContent>
         </Card>
@@ -176,9 +177,12 @@ export default async function FacultyDashboardPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center justify-center py-8 text-muted-foreground">
-            <p>No classes scheduled for today.</p>
-          </div>
+          {/* 004 P3 T086: published classes for today; admins viewing this page have no timetable */}
+          {session.user.role === "FACULTY" ? (
+            <TodayClasses href="/dashboard/faculty/timetable" />
+          ) : (
+            <p className="py-8 text-center text-muted-foreground">No classes scheduled for today.</p>
+          )}
         </CardContent>
       </Card>
     </div>

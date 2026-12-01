@@ -161,6 +161,12 @@ enum Day {
   SATURDAY
 }
 
+// 004-academic-setup P3: two row sets per class group (research D3, ADR-0003)
+enum TimetableEntryStatus {
+  DRAFT
+  PUBLISHED
+}
+
 // ============================================
 // T006: User Model
 // Core user entity with Auth.js required fields
@@ -278,9 +284,8 @@ model Faculty {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // Academic relations
-  assignedCourses  AssignedCourse[]
-  timetableEntries TimetableEntry[]
+  // Academic relations (timetable entries link to class groups since 004 P3; the teacher is derived)
+  assignedCourses AssignedCourse[]
 
   @@index([department])
   @@map("faculty_profiles")
@@ -502,6 +507,10 @@ model Program {
   rollNumberFormat  RollNumberFormat?
   rollNumberRecords RollNumberRecord[]
 
+  // 004 P3: a section without its own shift uses this one (FR-051)
+  defaultShiftId Int?   @map("default_shift_id")
+  defaultShift   Shift? @relation("ProgramDefaultShift", fields: [defaultShiftId], references: [id], onDelete: SetNull)
+
   @@map("programs")
 }
 
@@ -518,15 +527,14 @@ model ProgramLevel {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  program          Program             @relation(fields: [programId], references: [id], onDelete: Cascade)
-  sections         Section[]
-  courses          Course[]
-  enrollments      StudentEnrollment[]
-  assignedCourses  AssignedCourse[]
-  timetableEntries TimetableEntry[]
-  assessments      Assessment[]
-  events           Event[]
-  announcements    Announcement[]
+  program         Program             @relation(fields: [programId], references: [id], onDelete: Cascade)
+  sections        Section[]
+  courses         Course[]
+  enrollments     StudentEnrollment[]
+  assignedCourses AssignedCourse[]
+  assessments     Assessment[]
+  events          Event[]
+  announcements   Announcement[]
 
   @@unique([programId, levelNumber, isRepeater])
   @@index([programId])
@@ -588,14 +596,16 @@ model Section {
   disciplineId   Int      @map("discipline_id")
   name           String   @unique // globally unique (FR-020)
   isActive       Boolean  @default(true) @map("is_active")
+  // 004 P3: overrides the program's default shift (FR-051)
+  shiftId        Int?     @map("shift_id")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   programLevel       ProgramLevel        @relation(fields: [programLevelId], references: [id], onDelete: Cascade)
   discipline         Discipline          @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+  shift              Shift?              @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   enrollments        StudentEnrollment[]
   assignedCourses    AssignedCourse[]
-  timetableEntries   TimetableEntry[]
   assessments        Assessment[]
   classGroupSections ClassGroupSection[]
 
@@ -625,6 +635,7 @@ model AcademicSession {
   timetableEntries TimetableEntry[]
   auditLogs        AuditLog[]
   classGroups      ClassGroup[]
+  shiftSchedules   ShiftSchedule[]
 
   @@index([isActive])
   @@map("academic_sessions")
@@ -700,7 +711,6 @@ model Course {
   registeredCourses RegisteredCourse[]
   assignedCourses   AssignedCourse[]
   assessments       Assessment[]
-  timetableEntries  TimetableEntry[]
   classGroups       ClassGroup[]
 
   @@index([programId])
@@ -785,10 +795,11 @@ model ClassGroup {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  course          Course              @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  session         AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  sections        ClassGroupSection[]
-  assignedCourses AssignedCourse[]
+  course           Course              @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  session          AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  sections         ClassGroupSection[]
+  assignedCourses  AssignedCourse[]
+  timetableEntries TimetableEntry[]
 
   @@index([courseId, sessionId])
   @@map("class_groups")
@@ -855,10 +866,12 @@ model AssignedCourse {
 }
 
 // ============================================
-// T217: TimetableEntry Model
-// Weekly schedule entries for course sessions
+// 004-academic-setup P3 (T060): legacy timetable, kept read-only for manual re-entry (research D5)
+// The old `timetable_entries` table is renamed (not dropped) and kept as a plain table: no relations, so
+// faculty/course/section rows can change freely. Decision: keep a mapped model rather than leaving the
+// table out of the schema, so future `migrate diff` runs never generate a DROP for it.
 // ============================================
-model TimetableEntry {
+model TimetableEntryLegacy {
   id             Int      @id @default(autoincrement())
   facultyId      String   @map("faculty_id")
   courseId       Int      @map("course_id")
@@ -866,24 +879,134 @@ model TimetableEntry {
   sectionId      Int      @map("section_id")
   sessionId      Int      @map("session_id")
   day            Day
-  startTime      String   @map("start_time") // "08:00", "09:30"
-  endTime        String   @map("end_time") // "09:00", "11:00"
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
   roomNo         String?  @map("room_no")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  faculty      Faculty         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
-  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  programLevel ProgramLevel    @relation(fields: [programLevelId], references: [id], onDelete: Restrict)
-  section      Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  session      AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  @@map("timetable_entries_legacy")
+}
 
-  @@index([facultyId])
-  @@index([courseId])
-  @@index([programLevelId])
-  @@index([sectionId])
-  @@index([sessionId])
-  @@index([day])
+// ============================================
+// 004-academic-setup P3 (T060): period sets, shifts, rooms (FR-050–FR-052, research D3)
+// Times are minutes since 00:00; the UI shows "HH:mm".
+// ============================================
+model PeriodSet {
+  id        Int             @id @default(autoincrement())
+  name      String          @unique
+  days      Day[]
+  isActive  Boolean         @default(true) @map("is_active")
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  periods   Period[]
+  schedules ShiftSchedule[]
+
+  @@map("period_sets")
+}
+
+model Period {
+  id          Int     @id @default(autoincrement())
+  periodSetId Int     @map("period_set_id")
+  sortOrder   Int     @map("sort_order")
+  label       String // "P1", "Break"
+  startMinute Int     @map("start_minute")
+  endMinute   Int     @map("end_minute")
+  isBreak     Boolean @default(false) @map("is_break")
+
+  periodSet        PeriodSet        @relation(fields: [periodSetId], references: [id], onDelete: Cascade)
+  timetableEntries TimetableEntry[]
+
+  @@unique([periodSetId, sortOrder])
+  @@map("periods")
+}
+
+model Shift {
+  id        Int             @id @default(autoincrement())
+  name      String          @unique // "Morning", "Evening"
+  isActive  Boolean         @default(true) @map("is_active")
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  schedules ShiftSchedule[]
+  programs  Program[]       @relation("ProgramDefaultShift")
+  sections  Section[]
+
+  @@map("shifts")
+}
+
+/// One period set per shift per session (FR-051)
+model ShiftSchedule {
+  id          Int @id @default(autoincrement())
+  shiftId     Int @map("shift_id")
+  sessionId   Int @map("session_id")
+  periodSetId Int @map("period_set_id")
+
+  shift     Shift           @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  session   AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  periodSet PeriodSet       @relation(fields: [periodSetId], references: [id], onDelete: Restrict)
+
+  @@unique([shiftId, sessionId])
+  @@index([periodSetId])
+  @@map("shift_schedules")
+}
+
+model RoomType {
+  id       Int     @id @default(autoincrement())
+  name     String  @unique // seeded: Classroom, Lab, Hall
+  isActive Boolean @default(true) @map("is_active")
+  rooms    Room[]
+
+  @@map("room_types")
+}
+
+model Room {
+  id         Int      @id @default(autoincrement())
+  name       String
+  building   String
+  floor      String?
+  roomTypeId Int      @map("room_type_id")
+  capacity   Int?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  roomType         RoomType         @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  timetableEntries TimetableEntry[]
+
+  @@unique([building, name])
+  @@index([roomTypeId])
+  @@map("rooms")
+}
+
+// ============================================
+// 004-academic-setup P3 (T060): timetable entry, reshaped (FR-053, FR-054, research D3, ADR-0003)
+// One row per class group per slot per state. The teacher is not stored: it is the group's ACTIVE
+// AssignedCourse, so a reassignment carries over automatically. DRAFT is the working copy, PUBLISHED the
+// snapshot that "My timetable" reads.
+// ============================================
+model TimetableEntry {
+  id           Int                  @id @default(autoincrement())
+  classGroupId Int                  @map("class_group_id")
+  sessionId    Int                  @map("session_id")
+  day          Day
+  periodId     Int                  @map("period_id")
+  startMinute  Int                  @map("start_minute") // copied from Period for clash queries
+  endMinute    Int                  @map("end_minute")
+  roomId       Int?                 @map("room_id")
+  status       TimetableEntryStatus @default(DRAFT)
+  updatedById  String?              @map("updated_by_id")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+
+  classGroup ClassGroup      @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
+  session    AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  period     Period          @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  room       Room?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([classGroupId, day, startMinute, status])
+  @@index([sessionId, day, status])
+  @@index([periodId])
+  @@index([roomId])
   @@map("timetable_entries")
 }
 

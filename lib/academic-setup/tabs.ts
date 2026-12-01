@@ -19,5 +19,7 @@ export const ACADEMIC_SETUP_TABS: readonly AcademicSetupTab[] = [
   { href: `${ACADEMIC_SETUP_BASE}/roll-numbers`, label: "Roll numbers", permission: "rollNumber.generate" },
   { href: `${ACADEMIC_SETUP_BASE}/roll-number-formats`, label: "Roll-number formats", permission: "rollNumberFormat.view" },
   { href: `${ACADEMIC_SETUP_BASE}/faculty-assignment`, label: "Teacher assignment", permission: "assignment.view" },
-  // P3: Periods, Rooms, Timetable
+  { href: `${ACADEMIC_SETUP_BASE}/periods`, label: "Periods & shifts", permission: "periods.manage" },
+  { href: `${ACADEMIC_SETUP_BASE}/rooms`, label: "Rooms", permission: "rooms.manage" },
+  { href: `${ACADEMIC_SETUP_BASE}/timetable`, label: "Timetable", permission: "timetable.view" },
 ];

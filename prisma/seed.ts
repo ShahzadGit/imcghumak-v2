@@ -209,6 +209,7 @@ async function main() {
   await seedRollNumberFormats();
   if (process.env.NODE_ENV !== "production") await seedEnrolledIcsIntake();
   if (process.env.NODE_ENV !== "production") await seedTeacherAssignments();
+  if (process.env.NODE_ENV !== "production") await seedTimetableSetup();
 
   console.log("\n✅ Database seed completed successfully!");
 }
@@ -521,6 +522,108 @@ async function seedTeacherAssignments() {
         ? `; STS101 combined for ${combinedSections.map((s) => s.name).join(" + ")}`
         : "; no combined class (needs 2 sections)")
   );
+}
+
+// ============================================
+// 004-academic-setup T074: period sets, shifts and rooms for quickstart P3
+// Development only; idempotent (looked up by name, never overwrites admin edits).
+// ============================================
+async function seedTimetableSetup() {
+  console.log("\n🕗 Seeding period sets, shifts and rooms (004-academic-setup P3)...");
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  type P = [label: string, start: string, end: string, isBreak?: boolean];
+  const sets: { name: string; days: ("MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY")[]; periods: P[] }[] = [
+    {
+      name: "HSSC Morning",
+      days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
+      periods: [
+        ["P1", "08:00", "08:45"],
+        ["P2", "08:45", "09:30"],
+        ["P3", "09:30", "10:15"],
+        ["Break", "10:15", "10:45", true],
+        ["P4", "10:45", "11:30"],
+        ["P5", "11:30", "12:15"],
+        ["P6", "12:15", "13:00"],
+        ["P7", "13:00", "13:45"],
+      ],
+    },
+    {
+      name: "BS Evening",
+      days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
+      periods: [
+        ["P1", "14:00", "15:00"],
+        ["P2", "15:00", "16:00"],
+        ["Break", "16:00", "16:15", true],
+        ["P3", "16:15", "17:15"],
+        ["P4", "17:15", "18:15"],
+      ],
+    },
+  ];
+  const setIds = new Map<string, number>();
+  for (const set of sets) {
+    const existing = await prisma.periodSet.findUnique({ where: { name: set.name }, select: { id: true } });
+    const row =
+      existing ??
+      (await prisma.periodSet.create({
+        data: {
+          name: set.name,
+          days: set.days,
+          periods: {
+            create: set.periods.map(([label, start, end, isBreak], i) => ({
+              sortOrder: i + 1,
+              label,
+              startMinute: min(start),
+              endMinute: min(end),
+              isBreak: isBreak ?? false,
+            })),
+          },
+        },
+        select: { id: true },
+      }));
+    setIds.set(set.name, row.id);
+  }
+  console.log("  ✓ Period sets: HSSC Morning (P1–P7 + break), BS Evening");
+
+  const morning = await prisma.shift.upsert({ where: { name: "Morning" }, create: { name: "Morning" }, update: {} });
+  const evening = await prisma.shift.upsert({ where: { name: "Evening" }, create: { name: "Evening" }, update: {} });
+  const session =
+    (await prisma.academicSession.findFirst({ where: { isActive: true }, select: { id: true, name: true } })) ??
+    (await prisma.academicSession.findFirst({ orderBy: { startDate: "desc" }, select: { id: true, name: true } }));
+  if (session) {
+    for (const [shiftId, setName] of [
+      [morning.id, "HSSC Morning"],
+      [evening.id, "BS Evening"],
+    ] as const) {
+      await prisma.shiftSchedule.upsert({
+        where: { shiftId_sessionId: { shiftId, sessionId: session.id } },
+        create: { shiftId, sessionId: session.id, periodSetId: setIds.get(setName)! },
+        update: {},
+      });
+    }
+    console.log(`  ✓ Shifts Morning and Evening linked for session ${session.name}`);
+  } else {
+    console.log("  ⏭ Shift schedules skipped: no academic session");
+  }
+  await prisma.program.updateMany({ where: { code: "HSSC", defaultShiftId: null }, data: { defaultShiftId: morning.id } });
+  console.log("  ✓ HSSC defaults to the Morning shift");
+
+  for (const name of ["Classroom", "Lab", "Hall"]) {
+    await prisma.roomType.upsert({ where: { name }, create: { name }, update: {} });
+  }
+  const types = new Map((await prisma.roomType.findMany({ select: { id: true, name: true } })).map((t) => [t.name, t.id]));
+  const rooms = [
+    { name: "R-101", type: "Classroom", capacity: 45 },
+    { name: "R-102", type: "Classroom", capacity: 45 },
+    { name: "Lab-1", type: "Lab", capacity: 30 },
+  ];
+  for (const r of rooms) {
+    await prisma.room.upsert({
+      where: { building_name: { building: "Block A", name: r.name } },
+      create: { name: r.name, building: "Block A", floor: "1", roomTypeId: types.get(r.type)!, capacity: r.capacity },
+      update: {},
+    });
+  }
+  console.log("  ✓ Rooms R-101, R-102 (classrooms) and Lab-1 in Block A");
 }
 
 main()

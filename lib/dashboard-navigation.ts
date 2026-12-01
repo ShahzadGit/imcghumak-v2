@@ -37,6 +37,9 @@ export interface NavSection {
   items: NavItem[];
 }
 
+// 004-academic-setup T086: only an ENROLLED student has a timetable (FR-060, FR-061)
+const STUDENT_TIMETABLE_PATH = "/dashboard/student/timetable";
+
 // Navigation configuration by role
 const navigationConfig: Record<Role, NavSection[]> = {
   ADMIN: [
@@ -161,10 +164,10 @@ const navigationConfig: Record<Role, NavSection[]> = {
           description: "Mark and view attendance",
         },
         {
-          title: "Schedule",
-          href: "/dashboard/faculty/schedule",
+          title: "My timetable",
+          href: "/dashboard/faculty/timetable",
           icon: Calendar,
-          description: "Your class schedule",
+          description: "Your published weekly timetable",
         },
       ],
     },
@@ -209,10 +212,10 @@ const navigationConfig: Record<Role, NavSection[]> = {
           description: "View your grades and results",
         },
         {
-          title: "Schedule",
-          href: "/dashboard/student/schedule",
+          title: "My timetable",
+          href: STUDENT_TIMETABLE_PATH,
           icon: Calendar,
-          description: "Your class schedule",
+          description: "Your published weekly timetable",
         },
       ],
     },
@@ -359,6 +362,13 @@ export function getNavigationForRole(
   // T146: Filter student navigation based on status
   if (role === "STUDENT" && studentStatus && !academicAccessStatuses.includes(studentStatus)) {
     return sections.filter((section) => section.title !== "Academic");
+  }
+  // T086: "My timetable" only for ENROLLED students (e.g. not for GRADUATED, or when the status is unknown)
+  if (role === "STUDENT" && studentStatus !== "ENROLLED") {
+    return sections.map((section) => ({
+      ...section,
+      items: section.items.filter((item) => item.href !== STUDENT_TIMETABLE_PATH),
+    }));
   }
 
   return sections;

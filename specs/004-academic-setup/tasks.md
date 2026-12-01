@@ -397,7 +397,7 @@ description: "Task list for 004-academic-setup"
 
 ### Migration (shared by US6–US8)
 
-- [ ] T060 [US6] Migration `004_p3_timetable`:
+- [X] T060 [US6] Migration `004_p3_timetable`:
   - Schema changes:
     - `PeriodSet`, `Period`, `Shift`, `ShiftSchedule`, `RoomType`, `Room`;
     - `Program.defaultShiftId`, `Section.shiftId`;
@@ -410,8 +410,8 @@ description: "Task list for 004-academic-setup"
 
 ### Tests first 🧪
 
-- [ ] T061 [P] [US7] 🧪 Unit tests for `toMinutes`, `toHHmm` and `overlaps` (end-exclusive; touching periods do not overlap) — `__tests__/unit/time.test.ts`
-- [ ] T062 [P] [US7] 🧪 **Clash engine** unit tests:
+- [X] T061 [P] [US7] 🧪 Unit tests for `toMinutes`, `toHHmm` and `overlaps` (end-exclusive; touching periods do not overlap) — `__tests__/unit/time.test.ts`
+- [X] T062 [P] [US7] 🧪 **Clash engine** unit tests:
   - TEACHER clash across two sections.
   - ROOM clash.
   - SECTION clash only when a compulsory course is involved.
@@ -422,7 +422,7 @@ description: "Task list for 004-academic-setup"
   - **Benchmark**: a generated 2,500-entry session (60 sections) runs `checkClashes` in under 50 ms, as the median of 5 runs.
 
   (FR-055, FR-056, SC-005, SC-006) — `__tests__/unit/clash-engine.test.ts`
-- [ ] T063 [P] [US6] 🧪 Periods, shifts and rooms tests:
+- [X] T063 [P] [US6] 🧪 Periods, shifts and rooms tests:
   - Overlapping periods in a set give VALIDATION.
   - A duplicate set name gives CONFLICT.
   - Changing the times of a period used by entries without `confirmAffected` gives PRECONDITION with a count; with it, the copied minutes are updated.
@@ -432,7 +432,7 @@ description: "Task list for 004-academic-setup"
   - Section period-set resolution: section shift, then program default, then null.
 
   (FR-050–FR-052) — `__tests__/actions/rooms-periods.test.ts`
-- [ ] T064 [P] [US7] 🧪 Timetable integration tests:
+- [X] T064 [P] [US7] 🧪 Timetable integration tests:
   - Saving refuses a clash with CLASH.
   - A stale `version` gives STALE.
   - An entry without a room gives VALIDATION (FR-053).
@@ -443,7 +443,7 @@ description: "Task list for 004-academic-setup"
   - Reassigning a teacher changes the resolved teacher in the views without touching entries.
 
   (FR-053–FR-055, FR-059, FR-062) — `__tests__/actions/timetable.test.ts`
-- [ ] T065 [P] [US8] 🧪 My-timetable tests:
+- [X] T065 [P] [US8] 🧪 My-timetable tests:
   - FACULTY sees PUBLISHED entries of their ACTIVE groups, with each combined group shown once.
   - An ENROLLED STUDENT sees their section's compulsory groups plus their ACTIVE elective groups only.
   - A non-enrolled student gets FORBIDDEN.
@@ -454,8 +454,8 @@ description: "Task list for 004-academic-setup"
 
 ### Shared pure logic
 
-- [ ] T066 [P] [US7] `lib/timetable/time.ts`: `toMinutes("HH:mm")`, `toHHmm(min)`, `overlaps(a,b)`. Make T061 pass
-- [ ] T067 [US7] `lib/timetable/clash-engine.ts`: pure `checkClashes(candidates, context, { weeklyTargets, maxTeacherPeriodsPerDay, rooms })`:
+- [X] T066 [P] [US7] `lib/timetable/time.ts`: `toMinutes("HH:mm")`, `toHHmm(min)`, `overlaps(a,b)`. Make T061 pass
+- [X] T067 [US7] `lib/timetable/clash-engine.ts`: pure `checkClashes(candidates, context, { weeklyTargets, maxTeacherPeriodsPerDay, rooms })`:
   - A day-bucketed sweep.
   - Clash and Warning types from `contracts/p3-timetable.ts`.
   - Readable messages ("Mr X already teaches PREMED-A Mon 08:00–08:45").
@@ -463,35 +463,35 @@ description: "Task list for 004-academic-setup"
   - No Prisma or React imports.
 
   Make T062 pass, including the benchmark (FR-055, FR-056, D4)
-- [ ] T068 [US7] `lib/timetable/context.ts` (server only):
+- [X] T068 [US7] `lib/timetable/context.ts` (server only):
   - `buildContext(tx, sessionId, { state: "DRAFT" | "MIXED", forGroupIds })` loads every entry with its resolved teacher (ACTIVE AssignedCourse), sections, rooms, and `studentIds` only for groups that overlap with this section's groups, in a few queries (no N+1).
   - `sectionPeriodSet(tx, sectionId, sessionId)`.
 
   (D4, Art. VIII)
-- [ ] T069 [P] [US6] Zod schemas: `periodSetSchema` (periods non-overlapping, end > start, days non-empty), `shiftSchema`, `shiftScheduleSchema`, `programDefaultShiftSchema` and `sectionShiftSchema` in `lib/validations/timetable.ts`; `roomTypeSchema` and `roomSchema` in `lib/validations/rooms.ts`; `saveSectionTimetableSchema`, `publishSectionSchema` and `timetableViewSchema` in `lib/validations/timetable.ts`
+- [X] T069 [P] [US6] Zod schemas: `periodSetSchema` (periods non-overlapping, end > start, days non-empty), `shiftSchema`, `shiftScheduleSchema`, `programDefaultShiftSchema` and `sectionShiftSchema` in `lib/validations/timetable.ts`; `roomTypeSchema` and `roomSchema` in `lib/validations/rooms.ts`; `saveSectionTimetableSchema`, `publishSectionSchema` and `timetableViewSchema` in `lib/validations/timetable.ts`
 
 ### User Story 6: Periods, shifts and rooms (P2)
 
-- [ ] T070 [US6] Period and shift actions:
+- [X] T070 [US6] Period and shift actions:
   - `savePeriodSet` (with the `confirmAffected` flow; on a time change, update the entries' copied minutes and re-check clashes, FR-059).
   - `deletePeriodSet` / deactivate.
   - `saveShift`, `setShiftSchedule`, `setProgramDefaultShift`, `setSectionShift`.
 
   (FR-050, FR-051) — `app/(dashboard)/dashboard/admin/academic-setup/periods/actions.ts`
-- [ ] T071 [US6] Periods page:
+- [X] T071 [US6] Periods page:
   - A period-set editor: rows of label, start, end and break, with add, remove and reorder buttons; weekday checkboxes; inline overlap errors.
   - A shifts table plus a per-session schedule.
   - Program default shift selects and a section shift override.
 
   (FR-050, FR-051) — `app/(dashboard)/dashboard/admin/academic-setup/periods/page.tsx` and components
-- [ ] T072 [P] [US6] Room actions `saveRoomType`, `saveRoom` (deactivation returns `flaggedEntries`) and `deleteRoom` (PRECONDITION when in use) (FR-052, FR-056) — `app/(dashboard)/dashboard/admin/academic-setup/rooms/actions.ts`
-- [ ] T073 [US6] Rooms page: room types list, and a rooms table filterable by building and type, with a form (name, building, floor, type, capacity, active) (FR-052) — `app/(dashboard)/dashboard/admin/academic-setup/rooms/page.tsx`
-- [ ] T074 [US6] Seed one HSSC Morning period set (P1–P7 plus a break), a BS Evening set, Morning and Evening shifts linked for the current session, HSSC defaulting to Morning, and three rooms (R-101, R-102, Lab-1) (`prisma/seed.ts`). Extend `__tests__/helpers/factories.ts` with `makePeriodSet`, `makeShiftFor`, `makeRoom` and `makeClassGroup`
+- [X] T072 [P] [US6] Room actions `saveRoomType`, `saveRoom` (deactivation returns `flaggedEntries`) and `deleteRoom` (PRECONDITION when in use) (FR-052, FR-056) — `app/(dashboard)/dashboard/admin/academic-setup/rooms/actions.ts`
+- [X] T073 [US6] Rooms page: room types list, and a rooms table filterable by building and type, with a form (name, building, floor, type, capacity, active) (FR-052) — `app/(dashboard)/dashboard/admin/academic-setup/rooms/page.tsx`
+- [X] T074 [US6] Seed one HSSC Morning period set (P1–P7 plus a break), a BS Evening set, Morning and Evening shifts linked for the current session, HSSC defaulting to Morning, and three rooms (R-101, R-102, Lab-1) (`prisma/seed.ts`). Extend `__tests__/helpers/factories.ts` with `makePeriodSet`, `makeShiftFor`, `makeRoom` and `makeClassGroup`
 
 ### User Story 7: Timetable with clash tracking (P3)
 
-- [ ] T075 [US7] `getSectionTimetable` action: period set (null gives the "No shift" message), placeable groups (teacher, target, size, combined partners), draft and published entries, `hasUnpublishedChanges`, `version`, clash context, rooms and limits, all in one round trip (FR-053, D4) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/actions.ts`
-- [ ] T076 [US7] `saveSectionTimetable`, in an interactive transaction:
+- [X] T075 [US7] `getSectionTimetable` action: period set (null gives the "No shift" message), placeable groups (teacher, target, size, combined partners), draft and published entries, `hasUnpublishedChanges`, `version`, clash context, rooms and limits, all in one round trip (FR-053, D4) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/actions.ts`
+- [X] T076 [US7] `saveSectionTimetable`, in an interactive transaction:
   1. Check `version` (STALE).
   2. Validate periods (no break periods) and rooms (required, active).
   3. Check combined-member period sets cover the time.
@@ -500,11 +500,11 @@ description: "Task list for 004-academic-setup"
   6. Write audit TIMETABLE_ENTRY_*.
 
   Returns the new version and report (FR-053–FR-055, SC-005) — same file
-- [ ] T077 [US7] `previewPublish`, `publishSection` and `discardSectionChanges` (FR-062, ADR-0003) — same file:
+- [X] T077 [US7] `previewPublish`, `publishSection` and `discardSectionChanges` (FR-062, ADR-0003) — same file:
   - Publish lists the combined partner sections and requires `acknowledgeCombined`.
   - It runs a mixed-state engine check, replaces the PUBLISHED rows of the groups with copies of the DRAFT rows, and writes audit TIMETABLE_PUBLISHED.
   - Discard copies PUBLISHED over DRAFT and writes audit TIMETABLE_DISCARDED.
-- [ ] T078 [US7] `TimetableEditor.tsx` (client, loaded with `next/dynamic` from `page.tsx`):
+- [X] T078 [US7] `TimetableEditor.tsx` (client, loaded with `next/dynamic` from `page.tsx`):
   - Grid:
     - days × periods, `role="grid"`, break rows not droppable;
     - a placeable list; native HTML5 drag-and-drop **plus keyboard pick and place** (Enter to pick, arrows to move, Enter to place, Esc to cancel);
@@ -520,20 +520,20 @@ description: "Task list for 004-academic-setup"
   - Memoise cells.
 
   (FR-053, FR-055, FR-056, SC-006, SC-007, Art. VII) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/TimetableEditor.tsx`, `page.tsx`
-- [ ] T079 [P] [US7] Shared read-only `WeekGrid.tsx` (props: the `WeekGrid` type from contract P3): semantic `<table>` with caption and headers, plus print CSS for A4 landscape (FR-058, SC-008) — `components/timetable/WeekGrid.tsx`
-- [ ] T080 [US7] Actions `getTeacherTimetable` and `getRoomTimetable` (state DRAFT or PUBLISHED), plus a teacher/room view switcher on the timetable page (FR-058) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/actions.ts`, `page.tsx`
-- [ ] T081 [US7] Print page `?view=section|teacher|room&id=…`, rendering `WeekGrid` in a print layout (`@page { size: A4 landscape }`). The browser's print / save-as-PDF is the export path (FR-058, SC-008) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/print/page.tsx`
-- [ ] T082 [US7] **Re-check triggers (FR-059)**:
+- [X] T079 [P] [US7] Shared read-only `WeekGrid.tsx` (props: the `WeekGrid` type from contract P3): semantic `<table>` with caption and headers, plus print CSS for A4 landscape (FR-058, SC-008) — `components/timetable/WeekGrid.tsx`
+- [X] T080 [US7] Actions `getTeacherTimetable` and `getRoomTimetable` (state DRAFT or PUBLISHED), plus a teacher/room view switcher on the timetable page (FR-058) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/actions.ts`, `page.tsx`
+- [X] T081 [US7] Print page `?view=section|teacher|room&id=…`, rendering `WeekGrid` in a print layout (`@page { size: A4 landscape }`). The browser's print / save-as-PDF is the export path (FR-058, SC-008) — `app/(dashboard)/dashboard/admin/academic-setup/timetable/print/page.tsx`
+- [X] T082 [US7] **Re-check triggers (FR-059)**:
   - `lib/timetable/recheck.ts` `recheckSession(tx, sessionId)` returns the clash count.
   - Call it from `assignTeacher`/`unassignTeacher` (T055), `savePeriodSet` time changes (T070), room deactivation (T072), `changeDiscipline` (T044) and `changeElectives` (T041), and return `newClashCount` where the contracts say so.
   - Add the teacher's scheduled periods (from DRAFT rows) to `teacherLoad` (T054).
 
 ### User Story 8: My timetable (P3)
 
-- [ ] T083 [US8] `getMyTimetable` action (permission `myTimetable.view`; FACULTY own groups, ENROLLED STUDENT own groups; PUBLISHED only; active AcademicSession; empty message) (FR-060, FR-061) — `lib/timetable/my-timetable.ts`, used by both pages
-- [ ] T084 [P] [US8] Faculty page "My timetable", rendering `WeekGrid` or the empty state (FR-060) — `app/(dashboard)/dashboard/faculty/timetable/page.tsx`
-- [ ] T085 [P] [US8] Student page "My timetable" (ENROLLED only; otherwise it redirects or shows forbidden) (FR-060, FR-061) — `app/(dashboard)/dashboard/student/timetable/page.tsx`
-- [ ] T086 [US8] Show the "My timetable" nav items for FACULTY, and for STUDENT only when status is ENROLLED. Add a "today's classes" card to the faculty and student dashboard home pages if there is space (FR-060) — `lib/dashboard-navigation.ts`, `app/(dashboard)/dashboard/faculty/page.tsx`, `app/(dashboard)/dashboard/student/page.tsx`
+- [X] T083 [US8] `getMyTimetable` action (permission `myTimetable.view`; FACULTY own groups, ENROLLED STUDENT own groups; PUBLISHED only; active AcademicSession; empty message) (FR-060, FR-061) — `lib/timetable/my-timetable.ts`, used by both pages
+- [X] T084 [P] [US8] Faculty page "My timetable", rendering `WeekGrid` or the empty state (FR-060) — `app/(dashboard)/dashboard/faculty/timetable/page.tsx`
+- [X] T085 [P] [US8] Student page "My timetable" (ENROLLED only; otherwise it redirects or shows forbidden) (FR-060, FR-061) — `app/(dashboard)/dashboard/student/timetable/page.tsx`
+- [X] T086 [US8] Show the "My timetable" nav items for FACULTY, and for STUDENT only when status is ENROLLED. Add a "today's classes" card to the faculty and student dashboard home pages if there is space (FR-060) — `lib/dashboard-navigation.ts`, `app/(dashboard)/dashboard/faculty/page.tsx`, `app/(dashboard)/dashboard/student/page.tsx`
 - [ ] T087 [US7] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P3 steps 1–12, including a keyboard-only pass of the editor, an NVDA screen-reader pass of place → clash announcement → save → publish, and print preview. Run `/accessibility-compliance` on TimetableEditor and WeekGrid, `/vercel-react-best-practices` on TimetableEditor, and `/code-review-and-improve`. Commit P3
 
 **Checkpoint**: full timetable with zero hard clashes in any saved or published state; faculty and students see published timetables.

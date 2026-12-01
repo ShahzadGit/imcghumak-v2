@@ -58,6 +58,8 @@ export type SlotEntry = {
   key: string; groupId: number; isCombined: boolean; isCompulsory: boolean;
   day: DayName; start: number; end: number;
   teacherId: string | null; roomId: number | null; sectionIds: number[]; studentIds: string[];
+  teacherActive: boolean;          // false → TEACHER_INACTIVE warning (FR-045)
+  course: string; teacher: string | null; sections: string[]; // labels for messages (implementation, T067)
 };
 export type ClashContext = { entries: SlotEntry[] };
 export type Clash = {

@@ -20,6 +20,8 @@ interface AcademicViewProps {
   section: string | null;
   rollNumber: string | null;
   session: string | null;
+  /** 004 P3 T086: today's published classes (rendered by the page, a server component) */
+  timetable?: React.ReactNode;
 }
 
 function EmptyState({ icon: Icon, message }: { icon: React.ElementType; message: string }) {
@@ -37,6 +39,7 @@ export function AcademicView({
   section,
   rollNumber,
   session,
+  timetable,
 }: AcademicViewProps) {
   return (
     <div className="space-y-6">
@@ -165,7 +168,7 @@ export function AcademicView({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <EmptyState icon={Calendar} message="Timetable not available yet." />
+          {timetable ?? <EmptyState icon={Calendar} message="Timetable not available yet." />}
         </CardContent>
       </Card>
     </div>

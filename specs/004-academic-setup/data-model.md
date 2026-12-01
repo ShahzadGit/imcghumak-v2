@@ -344,6 +344,8 @@ Existing models, changed:
 
 ### TimetableEntry (reshaped; the old table is renamed to `timetable_entries_legacy`)
 
+Implemented (T060): the old table is kept as a relation-free `TimetableEntryLegacy` model mapped to `timetable_entries_legacy` (its foreign keys and indexes dropped, pkey and sequence renamed), so later `migrate diff` runs never generate a DROP for it.
+
 ```prisma
 model TimetableEntry {
   id           Int                  @id @default(autoincrement())
