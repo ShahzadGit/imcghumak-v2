@@ -377,7 +377,7 @@ description: "Task list for 004-academic-setup"
   > - T056: the teacher picker lives in a per-cell dialog (Radix Select), opened with Enter from the arrow-key grid, rather than a combobox inside each cell. That avoids two competing keyboard models in one cell. `droppedDraftEntries` is 0 until timetable entries exist (P3).
   > - T057: assignments are seeded only for ICS sections that already have students. On an unsectioned database, section the intake first and run the seed again.
   > - T058: `specs/003-attendance/spec.md` exists only on branch `003-attendance`, so it was updated there (commit bdd6901).
-- [ ] T059 [US5] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P2 steps 1–5, plus an NVDA screen-reader pass of the assignment grid. Run `/code-review-and-improve`. Commit P2
+- [X] T059 [US5] Run `npm test`, `npx tsc --noEmit` and `npm run lint`. Work through quickstart.md P2 steps 1–5, plus an NVDA screen-reader pass of the assignment grid. Run `/code-review-and-improve`. Commit P2
 
 **Checkpoint**: every course-section can have exactly one active teacher, history is kept, and combined classes work. 003 can resume.
 
