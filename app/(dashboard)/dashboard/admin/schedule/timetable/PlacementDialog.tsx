@@ -18,7 +18,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DAY_LONG, DAY_SHORT, type DayName } from "@/lib/timetable/clash-engine";
 import { formatRange } from "@/lib/timetable/time";
 import { gridPlacementSchema, type GridPlacementFormInput } from "@/lib/validations/timetable";
-import { cn } from "@/lib/utils";
 import type { GridPlacementInput, MasterGrid, PlaceableGroup } from "./actions";
 
 type Values = z.output<typeof gridPlacementSchema>;
@@ -44,6 +43,8 @@ interface PlacementDialogProps {
   onSubmit: (placement: GridPlacementInput, replacing?: GridPlacementInput) => void;
   onRemove: (placement: GridPlacementInput) => void;
   onClose: () => void;
+  /** Where focus goes when the dialog closes (default: back to where it was opened) */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 function defaultDays(group: PlaceableGroup | undefined, setDays: DayName[]): DayName[] {
@@ -55,7 +56,9 @@ export function PlacementDialog(props: PlacementDialogProps) {
   const { state } = props;
   return (
     <Dialog open={state !== null} onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent className="sm:max-w-lg">{state && <PlacementForm key={`${state.section.id}:${state.period.id}:${state.initial?.classGroupId ?? "new"}`} {...props} state={state} />}</DialogContent>
+      <DialogContent className="sm:max-w-lg" onCloseAutoFocus={props.onCloseAutoFocus}>
+        {state && <PlacementForm key={`${state.section.id}:${state.period.id}:${state.initial?.classGroupId ?? "new"}`} {...props} state={state} />}
+      </DialogContent>
     </Dialog>
   );
 }
@@ -116,7 +119,7 @@ function PlacementForm({ state, setDays, placeable, rooms, scheduled, lastRoomOf
           name="classGroupId"
           render={({ field }) => (
             <Select value={field.value ? String(field.value) : ""} onValueChange={(v) => field.onChange(Number(v))} disabled={state.mode === "edit"}>
-              <SelectTrigger id={`${ids}-course`} aria-invalid={!!errors.classGroupId} aria-describedby={errors.classGroupId ? `${ids}-course-error` : undefined}>
+              <SelectTrigger ref={field.ref} id={`${ids}-course`} aria-invalid={!!errors.classGroupId} aria-describedby={errors.classGroupId ? `${ids}-course-error` : undefined}>
                 <SelectValue placeholder="Choose a class" />
               </SelectTrigger>
               <SelectContent>
@@ -147,7 +150,7 @@ function PlacementForm({ state, setDays, placeable, rooms, scheduled, lastRoomOf
           name="roomId"
           render={({ field }) => (
             <Select value={field.value ? String(field.value) : ""} onValueChange={(v) => field.onChange(Number(v))}>
-              <SelectTrigger id={`${ids}-room`} aria-invalid={!!errors.roomId} aria-describedby={errors.roomId ? `${ids}-room-error` : undefined}>
+              <SelectTrigger ref={field.ref} id={`${ids}-room`} aria-invalid={!!errors.roomId} aria-describedby={errors.roomId ? `${ids}-room-error` : undefined}>
                 <SelectValue placeholder="Choose a room (required)" />
               </SelectTrigger>
               <SelectContent>
@@ -173,7 +176,7 @@ function PlacementForm({ state, setDays, placeable, rooms, scheduled, lastRoomOf
 
       <fieldset className="space-y-1.5" aria-describedby={`${ids}-days-hint`}>
         <legend className="text-sm font-medium">Days</legend>
-        <div role="group" aria-label="Days" className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {setDays.map((d) => {
             const on = days.includes(d);
             return (
@@ -183,12 +186,11 @@ function PlacementForm({ state, setDays, placeable, rooms, scheduled, lastRoomOf
                 size="sm"
                 variant={on ? "default" : "outline"}
                 aria-pressed={on}
+                aria-label={DAY_LONG[d]}
                 onClick={() => toggleDay(d)}
-                className={cn("min-w-14")}
+                className="min-w-14"
               >
-                <abbr title={DAY_LONG[d]} className="no-underline">
-                  {DAY_SHORT[d]}
-                </abbr>
+                {DAY_SHORT[d]}
               </Button>
             );
           })}
@@ -196,10 +198,13 @@ function PlacementForm({ state, setDays, placeable, rooms, scheduled, lastRoomOf
             Every day
           </Button>
         </div>
-        <p id={`${ids}-days-hint`} className={cn("text-xs", errors.days ? "text-destructive" : "text-muted-foreground")}>
-          {errors.days
-            ? (errors.days.message ?? "Choose at least one day")
-            : needDays !== null
+        {errors.days && (
+          <p role="alert" className="text-xs text-destructive">
+            {errors.days.message ?? "Choose at least one day"}
+          </p>
+        )}
+        <p id={`${ids}-days-hint`} className="text-xs text-muted-foreground">
+          {needDays !== null
               ? `Pick ${needDays} ${needDays === 1 ? "day" : "days"} (weekly target ${needDays}). ${days.length} chosen.`
               : days.length === setDays.length
                 ? "Every day."

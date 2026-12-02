@@ -579,10 +579,18 @@ async function sectionScopes(tx: Tx, sessionId: number, sectionIds: number[]) {
   for (const id of sectionIds) scopes.push(await loadScope(tx, sessionId, id));
   const requested = new Set(sectionIds);
   const partnerIds = [...new Set(scopes.flatMap((s) => s.focusSectionIds))].filter((id) => !requested.has(id));
-  const partners = partnerIds.length
-    ? (await tx.section.findMany({ where: { id: { in: partnerIds } }, select: { name: true }, orderBy: { name: "asc" } })).map((s) => s.name)
-    : [];
-  return { scopes, partners };
+  const names = new Map(
+    partnerIds.length
+      ? (await tx.section.findMany({ where: { id: { in: partnerIds } }, select: { id: true, name: true } })).map((s) => [s.id, s.name] as const)
+      : []
+  );
+  /** Names of the sections outside the request that share a class group with `list` */
+  const partnersOf = (list: readonly SectionScope[]) =>
+    [...new Set(list.flatMap((s) => s.focusSectionIds))]
+      .filter((id) => names.has(id))
+      .map((id) => names.get(id)!)
+      .sort((a, b) => a.localeCompare(b));
+  return { scopes, partners: partnersOf(scopes), partnersOf };
 }
 
 export async function previewPublishSections(input: PublishSectionsInput): Promise<ActionResult<PublishPreview>> {
@@ -626,7 +634,7 @@ export async function publishSections(input: PublishSectionsInput): Promise<Acti
   try {
     const data = await prisma.$transaction(async (tx) => {
       await lockSession(tx, sessionId);
-      const { scopes, partners } = await sectionScopes(tx, sessionId, sectionIds);
+      const { scopes, partners, partnersOf } = await sectionScopes(tx, sessionId, sectionIds);
       if (partners.length > 0 && !acknowledgeCombined) {
         throw new SetupError(
           "PRECONDITION",
@@ -634,7 +642,7 @@ export async function publishSections(input: PublishSectionsInput): Promise<Acti
         );
       }
 
-      const published: string[] = [];
+      const published: SectionScope[] = [];
       const reasons = new Map<number, string>();
       let pending = scopes.filter((s) => {
         if (s.groupIds.length === 0) reasons.set(s.section.id, "No classes to publish");
@@ -676,7 +684,7 @@ export async function publishSections(input: PublishSectionsInput): Promise<Acti
             details: { groupIds: scope.groupIds, entries: draft.length },
           });
           reasons.delete(scope.section.id);
-          published.push(scope.section.name);
+          published.push(scope);
           progressed = true;
         }
         pending = next;
@@ -684,7 +692,8 @@ export async function publishSections(input: PublishSectionsInput): Promise<Acti
       const refused = scopes
         .filter((s) => reasons.has(s.section.id))
         .map((s) => ({ section: s.section.name, reason: reasons.get(s.section.id)! }));
-      return { published, alsoPublishedSections: published.length > 0 ? partners : [], refused };
+      // Only the partners of sections that were actually published had their shared classes published
+      return { published: published.map((s) => s.section.name), alsoPublishedSections: partnersOf(published), refused };
     }, TX_OPTIONS);
     revalidatePath(TIMETABLE_PATH);
     MY_PATHS.forEach((p) => revalidatePath(p));

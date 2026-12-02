@@ -13,6 +13,7 @@ import {
   makeClassGroup,
   makeEnrolledIntake,
   makePeriodSet,
+  makePlacementRows,
   makeRoom,
   makeSection,
   makeShiftFor,
@@ -230,6 +231,29 @@ describe("publishSections", () => {
     const ok = await publishSections({ sessionId: w.sessionId, sectionIds: [w.secA.id], acknowledgeCombined: true });
     expect(ok).toMatchObject({ success: true, data: { alsoPublishedSections: [w.secB.name] } });
     expect(await publishSections({ sessionId: w.sessionId, sectionIds: [w.secA.id, w.secB.id] })).toMatchObject({ success: true });
+  });
+
+  it("does not report a partner as also published when the section sharing its combined class is refused", async () => {
+    const w = await world();
+    await save(w, [pl(w.compB.id, w.P1.id, w.r2.id)]);
+    expect(await publishSections({ sessionId: w.sessionId, sectionIds: [w.secB.id] })).toMatchObject({ success: true });
+    const combined = await makeClassGroup({
+      courseId: w.intake.electives[1].id,
+      programLevelId: w.level,
+      sessionId: w.sessionId,
+      sectionIds: [w.secA.id, w.secB.id],
+      facultyId: w.Y.faculty.id,
+    });
+    // A's draft puts teacher X at P1, where B's published class already has X
+    await save(w, [pl(w.compB.id, w.P2.id, w.r2.id), pl(w.compA.id, w.P1.id, w.r1.id), pl(combined.id, w.P3.id, w.r1.id)]);
+    // C (no shared classes) publishes in the same request, A is refused: B must not be reported
+    const secC = await makeSection({ programLevelId: w.level, disciplineId: w.intake.discipline.id });
+    const Z = await createFaculty({ label: "teacher-z" });
+    const compC = await makeClassGroup({ courseId: w.intake.compulsory.id, programLevelId: w.level, sessionId: w.sessionId, sectionIds: [secC.id], facultyId: Z.faculty.id });
+    await makePlacementRows({ groupId: compC.id, sessionId: w.sessionId, period: w.P3, roomId: w.lab.id, days: MON_SAT });
+    const res = await publishSections({ sessionId: w.sessionId, sectionIds: [w.secA.id, secC.id], acknowledgeCombined: true });
+    expect(res).toMatchObject({ success: true, data: { published: [secC.name], alsoPublishedSections: [] } });
+    if (res.success) expect(res.data.refused.map((r) => r.section)).toEqual([w.secA.name]);
   });
 
   it("refuses FACULTY", async () => {

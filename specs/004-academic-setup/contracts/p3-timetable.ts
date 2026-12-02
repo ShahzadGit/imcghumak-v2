@@ -68,7 +68,8 @@ export type Clash = {
   kind: "TEACHER" | "ROOM" | "SECTION" | "STUDENT";
   day: DayName; start: number; end: number;
   entryKeys: [string, string];
-  message: string;                 // "Mr X already teaches PREMED-A Mon 08:00–08:45"
+  message: string;                 // "Mr X already teaches PREMED-A Mon 08:00–08:45" (seen from entryKeys[0])
+  otherMessage?: string;           // the same clash seen from entryKeys[1] (names entryKeys[0]'s class); STUDENT has none
   studentCount?: number;           // for STUDENT
 };
 export type Warning = {

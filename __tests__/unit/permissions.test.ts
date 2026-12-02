@@ -12,6 +12,7 @@ const ADMIN_ONLY: PermissionKey[] = [
   "assignment.edit",
   "combinedClass.manage",
   "settings.edit",
+  "audit.view", // T090 (FR-070)
 ];
 
 const ADMIN_AND_STAFF: PermissionKey[] = [

@@ -72,7 +72,7 @@ export function PeriodGrid({ grid, hide, rowHeader = "Section", className }: Per
                       ) : (
                         <ul className="space-y-1.5">
                           {row.cells[c.key].map((i) => (
-                            <li key={`${i.course}-${i.days ?? "all"}-${i.room ?? ""}`} className="leading-tight">
+                            <li key={`${i.course}-${i.sections.join("+")}-${i.days ?? "all"}-${i.room ?? ""}`} className="leading-tight">
                               <span className="block font-medium">
                                 {i.course}
                                 {i.days && <span className="font-normal"> ({i.days})</span>}

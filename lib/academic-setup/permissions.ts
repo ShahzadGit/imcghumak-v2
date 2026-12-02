@@ -32,7 +32,8 @@ export type PermissionKey =
   | "timetable.edit"
   | "timetable.publish"
   | "timetable.print"
-  | "myTimetable.view";
+  | "myTimetable.view"
+  | "audit.view";
 
 const ADMIN: readonly Role[] = ["ADMIN"];
 const ADMIN_STAFF: readonly Role[] = ["ADMIN", "STAFF"];
@@ -57,6 +58,7 @@ export const PERMISSIONS: Readonly<Record<PermissionKey, readonly Role[]>> = {
   "assignment.edit": ADMIN,
   "combinedClass.manage": ADMIN,
   "settings.edit": ADMIN,
+  "audit.view": ADMIN, // T090: read-only audit-log viewer (FR-070)
   // P3 — periods, rooms, timetable
   "periods.manage": ADMIN_STAFF,
   "shifts.manage": ADMIN_STAFF,

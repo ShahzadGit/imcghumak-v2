@@ -68,7 +68,10 @@ export type Clash = {
   start: number;
   end: number;
   entryKeys: [string, string];
+  /** Seen from entryKeys[0]: names the class of entryKeys[1] */
   message: string;
+  /** Seen from entryKeys[1]: names the class of entryKeys[0] (both may be on the grid being edited) */
+  otherMessage?: string;
   studentCount?: number;
 };
 
@@ -124,11 +127,17 @@ function pairClashes(mine: SlotEntry, other: SlotEntry, rooms: Record<number, Ro
       ...base,
       kind: "TEACHER",
       message: `${mine.teacher ?? "This teacher"} already teaches ${other.course}${sectionsLabel(other)} ${when(other)}`,
+      otherMessage: `${mine.teacher ?? "This teacher"} already teaches ${mine.course}${sectionsLabel(mine)} ${when(mine)}`,
     });
   }
   if (mine.roomId !== null && mine.roomId === other.roomId) {
     const room = rooms[mine.roomId]?.label ?? "This room";
-    out.push({ ...base, kind: "ROOM", message: `${room} is already used by ${other.course}${sectionsLabel(other)} ${when(other)}` });
+    out.push({
+      ...base,
+      kind: "ROOM",
+      message: `${room} is already used by ${other.course}${sectionsLabel(other)} ${when(other)}`,
+      otherMessage: `${room} is already used by ${mine.course}${sectionsLabel(mine)} ${when(mine)}`,
+    });
   }
 
   // Students sit in exactly one section, so groups with no section in common cannot share anyone
@@ -136,7 +145,12 @@ function pairClashes(mine: SlotEntry, other: SlotEntry, rooms: Record<number, Ro
   if (idx < 0) return;
   if (mine.isCompulsory || other.isCompulsory) {
     const name = other.sections[idx] ?? "This section";
-    out.push({ ...base, kind: "SECTION", message: `${name} already has ${other.course} ${when(other)}` });
+    out.push({
+      ...base,
+      kind: "SECTION",
+      message: `${name} already has ${other.course} ${when(other)}`,
+      otherMessage: `${name} already has ${mine.course} ${when(mine)}`,
+    });
   } else {
     const n = shareCount(mine.studentIds, other.studentIds);
     if (n > 0) {

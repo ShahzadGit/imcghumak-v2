@@ -8,6 +8,7 @@ import {
   expandPlacement,
   formatDays,
   groupClashesByPlacement,
+  parallelElectiveKeys,
   placementKey,
   PlacementError,
   toPlacements,
@@ -110,5 +111,47 @@ describe("groupClashesByPlacement", () => {
     const out = groupClashesByPlacement(report, [a, b], SET);
     expect(out[a.key]).toEqual([{ kind: "TEACHER", message: "Mr X already teaches Physics (ICS-B) 08:00–08:45", days: ["MONDAY", "TUESDAY"] }]);
     expect(out[b.key]).toHaveLength(1);
+  });
+
+  it("shows the second placement of a pair the message naming the first, never itself", () => {
+    const eng = { key: placementKey(1, 1, 10), classGroupId: 1, periodId: 1, roomId: 10, days: ["MONDAY"] as DayName[] };
+    const urdu = { key: placementKey(2, 1, 11), classGroupId: 2, periodId: 1, roomId: 11, days: ["MONDAY"] as DayName[] };
+    const report: ClashReport = {
+      warnings: [],
+      clashes: [
+        {
+          kind: "TEACHER",
+          day: "MONDAY",
+          start: 480,
+          end: 525,
+          entryKeys: ["1|MONDAY|480", "2|MONDAY|480"],
+          message: "Mr X already teaches Urdu-I (D) Mon 08:00–08:45",
+          otherMessage: "Mr X already teaches English-I (B) Mon 08:00–08:45",
+        },
+      ],
+    };
+    const out = groupClashesByPlacement(report, [eng, urdu], SET);
+    expect(out[eng.key]).toEqual([{ kind: "TEACHER", message: "Mr X already teaches Urdu-I (D) 08:00–08:45", days: ["MONDAY"] }]);
+    expect(out[urdu.key]).toEqual([{ kind: "TEACHER", message: "Mr X already teaches English-I (B) 08:00–08:45", days: ["MONDAY"] }]);
+  });
+});
+
+describe("parallelElectiveKeys", () => {
+  const at = (groupId: number) => ({ key: placementKey(groupId, 1, groupId), classGroupId: groupId, periodId: 1, roomId: groupId, days: MON_SAT });
+  const elective = new Set([2, 3, 4]); // 1 is compulsory
+  const isElective = (id: number) => elective.has(id);
+
+  it("marks two or more electives sharing a cell (e.g. Economics and Statistics for one section)", () => {
+    const items = [at(2), at(3)];
+    expect(parallelElectiveKeys(items, isElective, new Set())).toEqual([items[0].key, items[1].key]);
+  });
+
+  it("does not mark a single elective, a compulsory course, or electives that clash", () => {
+    expect(parallelElectiveKeys([at(2)], isElective, new Set())).toEqual([]);
+    expect(parallelElectiveKeys([at(1), at(2)], isElective, new Set())).toEqual([]);
+    const items = [at(2), at(3), at(4)];
+    // 3 clashes (e.g. shares students with 2): only 2 and 4 run in parallel
+    expect(parallelElectiveKeys(items, isElective, new Set([items[1].key]))).toEqual([items[0].key, items[2].key]);
+    expect(parallelElectiveKeys([at(2), at(3)], isElective, new Set([at(3).key]))).toEqual([]);
   });
 });

@@ -20,5 +20,14 @@ export default defineConfig({
     silent: "passed-only",
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // T088 (Art. II): `npx vitest run --coverage` reports the feature libraries against the 80% bar
+    coverage: {
+      provider: "v8",
+      include: ["lib/academic-setup/**", "lib/timetable/**"],
+      reporter: ["text", "json-summary"],
+      thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
+    },
+    // Timing benchmarks skip themselves under coverage instrumentation
+    env: { VITEST_COVERAGE: process.argv.includes("--coverage") ? "1" : "" },
   },
 });

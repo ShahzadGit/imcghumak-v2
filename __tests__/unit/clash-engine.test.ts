@@ -48,6 +48,26 @@ describe("hard clashes", () => {
     expect(clashes[0].message).toBe("Teacher T1 already teaches Course 2 (PREMED-A) Mon 08:00–08:45");
   });
 
+  it("names the other class from each side of a pair (both being edited)", () => {
+    const eng = entry({ groupId: 1, course: "English-I", teacherId: "T1", sectionIds: [1], sections: ["B"], roomId: 1 });
+    const urdu = entry({ groupId: 2, course: "Urdu-I", teacherId: "T1", sectionIds: [2], sections: ["D"], roomId: 1 });
+    const { clashes } = checkClashes([eng, urdu], [], baseOpts());
+    const teacher = clashes.find((c) => c.kind === "TEACHER")!;
+    const room = clashes.find((c) => c.kind === "ROOM")!;
+    expect(teacher.message).toBe("Teacher T1 already teaches Urdu-I (D) Mon 08:00–08:45");
+    expect(teacher.otherMessage).toBe("Teacher T1 already teaches English-I (B) Mon 08:00–08:45");
+    expect(room.message).toBe("R-101 is already used by Urdu-I (D) Mon 08:00–08:45");
+    expect(room.otherMessage).toBe("R-101 is already used by English-I (B) Mon 08:00–08:45");
+  });
+
+  it("SECTION: each side names the other course", () => {
+    const eng = entry({ groupId: 1, course: "English-I", sectionIds: [1], sections: ["D"] });
+    const maths = entry({ groupId: 2, course: "Mathematics-I", sectionIds: [1], sections: ["D"] });
+    const [c] = checkClashes([eng, maths], [], baseOpts()).clashes;
+    expect(c.message).toBe("D already has Mathematics-I Mon 08:00–08:45");
+    expect(c.otherMessage).toBe("D already has English-I Mon 08:00–08:45");
+  });
+
   it("ROOM: one room used by two classes at the same time", () => {
     const mine = entry({ groupId: 1, teacherId: "T1", sectionIds: [1], roomId: 1 });
     const other = entry({ groupId: 2, teacherId: "T2", sectionIds: [2], sections: ["S2"], roomId: 1 });
@@ -167,7 +187,8 @@ describe("warnings", () => {
   });
 });
 
-describe("benchmark (SC-006)", () => {
+// Timing budgets mean nothing under coverage instrumentation (set in vitest.config.ts)
+describe.skipIf(process.env.VITEST_COVERAGE === "1")("benchmark (SC-006)", () => {
   /** 60 sections × ~42 entries: 6 days × 7 periods, teachers and rooms spread with a few real clashes. */
   function session(): { candidates: SlotEntry[]; context: SlotEntry[] } {
     const all: SlotEntry[] = [];

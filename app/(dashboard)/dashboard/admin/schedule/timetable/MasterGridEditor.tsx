@@ -9,13 +9,14 @@
 // - Keyboard (role="grid", roving focus): arrows move, Enter on a free cell places a class, Enter on a used cell
 //   shows its classes below (Edit, Move, Remove). Move: ←/→ choose the period, Enter drops, Escape cancels.
 //   Classes can also be dragged to another period in the same row.
-// - The shared clash engine runs in the browser on every change (in a transition); clashes show colour, an
-//   icon and text with the days involved, and the result is announced in a polite live region.
+// - The shared clash engine runs in the browser on every change, over a deferred copy of the placements
+//   (useDeferredValue), so typing and moving stay responsive; clashes show colour, an icon and text with the
+//   days involved, and the result is announced in a polite live region once the check has finished.
 // - Save stores the whole grid. Publish: "Publish all" (sections with unpublished changes) or one section.
 // ============================================
 
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
-import { AlertTriangle, MoveRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { AlertTriangle, MoveRight, Pencil, Plus, Split, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,7 @@ import {
   expandPlacement,
   formatDays,
   groupClashesByPlacement,
+  parallelElectiveKeys,
   placementKey,
   sortDays,
   type Placement,
@@ -56,7 +58,6 @@ import { PlacementDialog, type PlacementDialogState } from "./PlacementDialog";
 type Period = NonNullable<MasterGrid["periodSet"]>["periods"][number];
 type Section = MasterGrid["sections"][number];
 
-const EMPTY_REPORT: ClashReport = { clashes: [], warnings: [] };
 const DRAG_TYPE = "application/x-timetable-placement";
 const cellId = (sectionId: number, periodId: number) => `${sectionId}:${periodId}`;
 const withKey = (p: GridPlacementInput): Placement => ({ ...p, key: placementKey(p.classGroupId, p.periodId, p.roomId), days: sortDays(p.days) });
@@ -103,6 +104,7 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
     for (const s of sections) for (const g of s.placeable) map.set(g.id, g);
     return map;
   }, [sections]);
+  const isElective = useCallback((groupId: number) => groups.get(groupId)?.isCompulsory === false, [groups]);
   const sectionGroups = useMemo(() => new Map(sections.map((s) => [s.id, new Set(s.placeable.map((g) => g.id))])), [sections]);
   const rooms = useMemo(() => new Map(data.rooms.map((r) => [r.id, r])), [data.rooms]);
 
@@ -113,12 +115,15 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
   const [selected, setSelected] = useState<{ sectionId: number; periodId: number } | null>(null);
   const [dialog, setDialog] = useState<PlacementDialogState | null>(null);
   const [announce, setAnnounce] = useState("");
-  const [report, setReport] = useState<ClashReport>(EMPTY_REPORT);
-  const [isChecking, startChecking] = useTransition();
+  /** The change waiting for the clash check, announced with its result */
+  const [pendingNote, setPendingNote] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const [isBusy, startBusy] = useTransition();
   const [preview, setPreview] = useState<{ sectionIds: number[]; label: string; data: PublishPreview } | null>(null);
   const [discardFor, setDiscardFor] = useState<Section | null>(null);
   const gridRef = useRef<HTMLTableElement>(null);
+  /** The cell to focus when the placement dialog closes after a change (the item's buttons may be gone) */
+  const refocus = useRef<{ row: number; col: number } | null>(null);
 
   // ---------- Clash engine (client side, same module as the server) ----------
   const engineOpts = useMemo(
@@ -132,22 +137,23 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
     [groups, data.rooms, data.limits.maxTeacherPeriodsPerDay]
   );
 
-  useEffect(() => {
-    startChecking(() => {
-      const candidates = placements.flatMap((p) => {
-        const g = groups.get(p.classGroupId);
-        if (!g) return [];
-        try {
-          return expandPlacement(p, set).map((row) => toSlot(row, g));
-        } catch {
-          return [];
-        }
-      });
-      setReport(checkClashes(candidates, data.context, engineOpts));
+  // The engine runs in a deferred, interruptible render: the grid updates at once, the report follows
+  const checked = useDeferredValue(placements);
+  const isChecking = checked !== placements;
+  const report = useMemo<ClashReport>(() => {
+    const candidates = checked.flatMap((p) => {
+      const g = groups.get(p.classGroupId);
+      if (!g) return [];
+      try {
+        return expandPlacement(p, set).map((row) => toSlot(row, g));
+      } catch {
+        return [];
+      }
     });
-  }, [placements, groups, set, data.context, engineOpts]);
+    return checkClashes(candidates, data.context, engineOpts);
+  }, [checked, groups, set, data.context, engineOpts]);
 
-  const byPlacement = useMemo(() => groupClashesByPlacement(report, placements, set), [report, placements, set]);
+  const byPlacement = useMemo(() => groupClashesByPlacement(report, checked, set), [report, checked, set]);
 
   // ---------- Derived ----------
   const byCell = useMemo(() => {
@@ -180,15 +186,33 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
   );
 
   // ---------- Editing ----------
-  const apply = useCallback((next: Placement, replacing: string | undefined, message: string) => {
-    setPlacements((current) => upsert(current, next, replacing));
+  /** Announces a change now and its clash result once the check has run */
+  const note = useCallback((message: string) => {
+    setError("");
+    setPendingNote(message);
     setAnnounce(`${message} Checking clashes…`);
   }, []);
+
+  const apply = useCallback(
+    (next: Placement, replacing: string | undefined, message: string) => {
+      setPlacements((current) => upsert(current, next, replacing));
+      note(message);
+    },
+    [note]
+  );
+
+  const cellPos = (sectionId: number, periodId: number) => ({
+    row: Math.max(0, sections.findIndex((s) => s.id === sectionId)),
+    col: Math.max(0, periods.findIndex((x) => x.id === periodId)),
+  });
 
   function submitDialog(input: GridPlacementInput, replacing?: GridPlacementInput) {
     const next = withKey(input);
     apply(next, replacing ? placementKey(replacing.classGroupId, replacing.periodId, replacing.roomId) : undefined, `${describe(next)} ${replacing ? "updated" : "placed"}.`);
-    if (dialog) setSelected({ sectionId: dialog.section.id, periodId: input.periodId });
+    if (dialog) {
+      setSelected({ sectionId: dialog.section.id, periodId: input.periodId });
+      refocus.current = cellPos(dialog.section.id, input.periodId);
+    }
     setDialog(null);
   }
 
@@ -196,8 +220,15 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
     const key = placementKey(input.classGroupId, input.periodId, input.roomId);
     const p = placements.find((x) => x.key === key);
     setPlacements((current) => current.filter((x) => x.key !== key));
+    if (p) note(`${describe(p)} removed.`);
+    // The Remove button disappears with the class: keep focus on the cell instead of losing it to the page
+    const cell = dialog ? { sectionId: dialog.section.id, periodId: input.periodId } : selected;
+    if (cell) {
+      const pos = cellPos(cell.sectionId, cell.periodId);
+      if (dialog) refocus.current = pos;
+      else focusCell(pos.row, pos.col);
+    }
     setDialog(null);
-    if (p) setAnnounce(`${describe(p)} removed.`);
   }
 
   const moveTo = useCallback(
@@ -220,28 +251,35 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
     [placements, sectionGroups, groups, apply]
   );
 
-  // Announce the outcome once the engine has run after a change
-  const lastAnnounced = useRef("");
+  // Announce the outcome once the deferred check has caught up with the change (never a stale report)
   useEffect(() => {
-    if (isChecking || !announce.endsWith("Checking clashes…")) return;
-    const base = announce.replace(" Checking clashes…", "");
+    if (pendingNote === null || isChecking) return;
     const n = report.clashes.length;
     const first = Object.values(byPlacement)[0]?.[0];
-    const text =
+    setAnnounce(
       n === 0
-        ? `${base} No clashes.`
-        : `${base} ${n} ${n === 1 ? "clash" : "clashes"}${first ? `: ${first.message} (${formatDays(first.days, set.days) ?? "every day"})` : ""}.`;
-    if (text !== lastAnnounced.current) {
-      lastAnnounced.current = text;
-      setAnnounce(text);
-    }
-  }, [report, byPlacement, isChecking, announce, set.days]);
+        ? `${pendingNote} No clashes.`
+        : `${pendingNote} ${n} ${n === 1 ? "clash" : "clashes"}${first ? `: ${first.message} (${formatDays(first.days, set.days) ?? "every day"})` : ""}.`
+    );
+    setPendingNote(null);
+  }, [pendingNote, isChecking, report, byPlacement, set.days]);
 
   // ---------- Keyboard grid (roving focus) ----------
   const focusCell = useCallback((row: number, col: number) => {
     setFocus({ row, col });
     gridRef.current?.querySelector<HTMLElement>(`[data-cell="${row}:${col}"]`)?.focus();
   }, []);
+
+  const onDialogCloseFocus = useCallback(
+    (event: Event) => {
+      const to = refocus.current;
+      if (!to) return; // Cancel: Radix returns focus to where the dialog was opened from
+      refocus.current = null;
+      event.preventDefault();
+      focusCell(to.row, to.col);
+    },
+    [focusCell]
+  );
 
   const openPlace = useCallback(
     (section: Section, period: Period) => {
@@ -321,6 +359,15 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
     [canEdit, moveTo]
   );
 
+  // Cells get handlers that never change identity (they read the latest ones from a ref), so a change in one
+  // cell does not re-render every memoised cell of the grid
+  const handlers = useRef({ onGridKey, onDrop });
+  useLayoutEffect(() => {
+    handlers.current = { onGridKey, onDrop };
+  });
+  const cellKeyDown = useCallback((e: React.KeyboardEvent, row: number, col: number) => handlers.current.onGridKey(e, row, col), []);
+  const cellDrop = useCallback((e: React.DragEvent, sectionId: number, period: Period) => handlers.current.onDrop(e, sectionId, period), []);
+
   // ---------- Server actions ----------
   function save() {
     startBusy(async () => {
@@ -337,7 +384,7 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
       } else if (res.code === "STALE" || res.code === "CLASH") {
         onReload(res.error, true);
       } else {
-        setAnnounce(res.error);
+        setError(res.error);
       }
     });
   }
@@ -348,7 +395,7 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
       const sectionIds = targets.map((s) => s.id);
       const res = await previewPublishSections({ sessionId: data.sessionId, sectionIds });
       if (res.success) setPreview({ sectionIds, label: targets.map((s) => s.name).join(", "), data: res.data });
-      else setAnnounce(res.error);
+      else setError(res.error);
     });
   }
 
@@ -379,13 +426,14 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
       const res = await discardSectionChanges({ sessionId: data.sessionId, sectionId: section.id });
       setDiscardFor(null);
       if (res.success) onReload(`Unpublished changes discarded; ${section.name} is back to its published timetable.`);
-      else setAnnounce(res.error);
+      else setError(res.error);
     });
   }
 
   const selectedSection = selected ? sections.find((s) => s.id === selected.sectionId) : undefined;
   const selectedPeriod = selected ? periods.find((p) => p.id === selected.periodId) : undefined;
   const selectedItems = selected ? byCell.get(cellId(selected.sectionId, selected.periodId)) ?? [] : [];
+  const selectedParallel = parallelElectiveKeys(selectedItems, isElective, new Set(selectedItems.filter((p) => byPlacement[p.key]).map((p) => p.key)));
   const dialogPlaceable = dialog ? sections.find((s) => s.id === dialog.section.id)?.placeable ?? [] : [];
   const lastRoomOf = useCallback((groupId: number) => placements.find((p) => p.classGroupId === groupId)?.roomId ?? null, [placements]);
 
@@ -394,6 +442,11 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
       <p role="status" aria-live="polite" className="min-h-5 text-sm">
         {announce}
       </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
@@ -450,29 +503,32 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
                   {s.name}
                   {s.hasUnpublishedChanges && <span className="block text-xs font-normal text-amber-700 dark:text-amber-400">Unpublished changes</span>}
                 </th>
-                {periods.map((p, col) => (
-                  <GridCell
-                    key={p.id}
-                    section={s}
-                    period={p}
-                    row={row}
-                    col={col}
-                    items={byCell.get(cellId(s.id, p.id))}
-                    groups={groups}
-                    rooms={rooms}
-                    setDays={set.days}
-                    byPlacement={byPlacement}
-                    isFocus={focus.row === row && focus.col === col}
-                    isSelected={selected?.sectionId === s.id && selected.periodId === p.id}
-                    isHeldRow={held?.sectionId === s.id}
-                    canDrop={canEdit && !p.isBreak}
-                    onKeyDown={onGridKey}
-                    onFocusCell={setFocus}
-                    onSelect={setSelected}
-                    onPlace={openPlace}
-                    onDrop={onDrop}
-                  />
-                ))}
+                {periods.map((p, col) => {
+                  const items = byCell.get(cellId(s.id, p.id));
+                  return (
+                    <GridCell
+                      key={p.id}
+                      section={s}
+                      period={p}
+                      row={row}
+                      col={col}
+                      items={items}
+                      groups={groups}
+                      rooms={rooms}
+                      setDays={set.days}
+                      clashKeys={items?.filter((x) => byPlacement[x.key]).map((x) => x.key).join(",") ?? ""}
+                      isFocus={focus.row === row && focus.col === col}
+                      isSelected={selected?.sectionId === s.id && selected.periodId === p.id}
+                      isHeldRow={held?.sectionId === s.id}
+                      canDrop={canEdit && !p.isBreak}
+                      onKeyDown={cellKeyDown}
+                      onFocusCell={setFocus}
+                      onSelect={setSelected}
+                      onPlace={openPlace}
+                      onDrop={cellDrop}
+                    />
+                  );
+                })}
               </tr>
             ))}
           </tbody>
@@ -521,6 +577,12 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
               )}
             </div>
           </div>
+          {selectedParallel.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Parallel electives: {selectedParallel.map((k) => groups.get(selectedItems.find((p) => p.key === k)!.classGroupId)?.course).join(", ")}. Each
+              student attends the one they are registered for.
+            </p>
+          )}
           {selectedItems.length === 0 ? (
             <p className="text-sm text-muted-foreground">{selectedPeriod.isBreak ? "Break." : "Free."}</p>
           ) : (
@@ -612,11 +674,18 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
             <p className="text-sm text-muted-foreground">None.</p>
           ) : (
             <ul className="space-y-1 text-sm">
-              {report.warnings.map((w) => (
-                <li key={`${w.kind}-${w.message}`}>
-                  <span className="font-medium">{w.kind.replace(/_/g, " ").toLowerCase()}:</span> {w.message}
-                </li>
-              ))}
+              {report.warnings.map((w, i) => {
+                // Warnings are per class group, so the same course in two sections gives the same message:
+                // name the sections (entry keys start with the group id) and key by the entries, not the text
+                const groupId = Number(w.entryKeys[0]?.split("|")[0]);
+                const where = groups.get(groupId)?.sections.join(" + ");
+                return (
+                  <li key={`${w.kind}-${w.entryKeys.join(",")}-${i}`}>
+                    <span className="font-medium">{w.kind.replace(/_/g, " ").toLowerCase()}:</span> {w.message}
+                    {where ? ` (${where})` : ""}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -641,6 +710,7 @@ export default function MasterGridEditor({ data, canEdit, canPublish, onReload }
         onSubmit={submitDialog}
         onRemove={remove}
         onClose={() => setDialog(null)}
+        onCloseAutoFocus={onDialogCloseFocus}
       />
 
       <AlertDialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
@@ -716,7 +786,7 @@ function ClashList({ clashes, setDays }: { clashes: PlacementClash[]; setDays: D
   );
 }
 
-const GridCell = memo(function GridCell(props: {
+interface GridCellProps {
   section: Section;
   period: Period;
   row: number;
@@ -725,7 +795,8 @@ const GridCell = memo(function GridCell(props: {
   groups: Map<number, PlaceableGroup>;
   rooms: Map<number, MasterGrid["rooms"][number]>;
   setDays: DayName[];
-  byPlacement: Record<string, PlacementClash[]>;
+  /** Keys of this cell's placements that clash, comma-joined (a primitive, so memo can compare it) */
+  clashKeys: string;
   isFocus: boolean;
   isSelected: boolean;
   isHeldRow: boolean;
@@ -735,9 +806,27 @@ const GridCell = memo(function GridCell(props: {
   onSelect: (cell: { sectionId: number; periodId: number }) => void;
   onPlace: (section: Section, period: Period) => void;
   onDrop: (event: React.DragEvent, sectionId: number, period: Period) => void;
-}) {
+}
+
+/** Placements keep their identity unless changed (upsert), so a cell's list is equal when its items are. */
+function sameCellProps(a: GridCellProps, b: GridCellProps): boolean {
+  for (const k of Object.keys(b) as (keyof GridCellProps)[]) {
+    if (k === "items") {
+      const x = a.items ?? [];
+      const y = b.items ?? [];
+      if (x.length !== y.length || x.some((p, i) => p !== y[i])) return false;
+    } else if (a[k] !== b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const GridCell = memo(function GridCell(props: GridCellProps) {
   const { section, period, row, col, items = [] } = props;
-  const clashing = items.some((p) => props.byPlacement[p.key]);
+  const clashSet = new Set(props.clashKeys ? props.clashKeys.split(",") : []);
+  const clashing = clashSet.size > 0;
+  const parallel = new Set(parallelElectiveKeys(items, (id) => props.groups.get(id)?.isCompulsory === false, clashSet));
   const label = period.isBreak
     ? "Break"
     : items.length === 0
@@ -747,9 +836,10 @@ const GridCell = memo(function GridCell(props: {
             const g = props.groups.get(p.classGroupId);
             const days = formatDays(p.days, props.setDays);
             const room = props.rooms.get(p.roomId)?.label ?? "no room";
-            return `${g?.course ?? "Class"}${days ? ` (${days})` : ""}, ${g?.teacher ?? "no teacher"}, ${room}${props.byPlacement[p.key] ? ", clash" : ""}`;
+            return `${g?.course ?? "Class"}${days ? ` (${days})` : ""}, ${g?.teacher ?? "no teacher"}, ${room}${clashSet.has(p.key) ? ", clash" : ""}`;
           })
           .join("; ");
+  const parallelNote = parallel.size > 0 ? `Parallel electives (${parallel.size}). ` : "";
 
   return (
     <td
@@ -757,7 +847,7 @@ const GridCell = memo(function GridCell(props: {
       data-cell={`${row}:${col}`}
       tabIndex={props.isFocus ? 0 : -1}
       aria-selected={props.isSelected}
-      aria-label={`${section.name}, ${period.label}: ${label}`}
+      aria-label={`${section.name}, ${period.label}: ${parallelNote}${label}`}
       onKeyDown={(e) => props.onKeyDown(e, row, col)}
       onFocus={() => props.onFocusCell({ row, col })}
       onClick={() => (items.length === 0 ? props.onPlace(section, period) : props.onSelect({ sectionId: section.id, periodId: period.id }))}
@@ -779,9 +869,15 @@ const GridCell = memo(function GridCell(props: {
         </span>
       ) : (
         <ul className="space-y-1" aria-hidden="true">
+          {parallel.size > 0 && (
+            <li className="flex items-center gap-1 text-[11px] font-medium text-sky-800 dark:text-sky-300">
+              <Split className="size-3 shrink-0" />
+              Parallel electives
+            </li>
+          )}
           {items.map((p) => {
             const g = props.groups.get(p.classGroupId);
-            const isClash = !!props.byPlacement[p.key];
+            const isClash = clashSet.has(p.key);
             const days = formatDays(p.days, props.setDays);
             const room = props.rooms.get(p.roomId)?.label.replace(/ \(.*\)$/, "");
             return (
@@ -792,7 +888,11 @@ const GridCell = memo(function GridCell(props: {
                   ev.dataTransfer.setData(DRAG_TYPE, p.key);
                   ev.dataTransfer.effectAllowed = "move";
                 }}
-                className={cn("rounded bg-background px-1.5 py-1 text-xs shadow-sm", isClash && "text-destructive")}
+                className={cn(
+                  "rounded bg-background px-1.5 py-1 text-xs shadow-sm",
+                  parallel.has(p.key) && "border-l-2 border-sky-600 dark:border-sky-400",
+                  isClash && "text-destructive"
+                )}
               >
                 <span className="flex items-center gap-1 font-medium">
                   {isClash && <AlertTriangle className="size-3 shrink-0" />}
@@ -810,4 +910,4 @@ const GridCell = memo(function GridCell(props: {
       )}
     </td>
   );
-});
+}, sameCellProps);

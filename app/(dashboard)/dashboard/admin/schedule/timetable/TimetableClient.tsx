@@ -103,7 +103,14 @@ export function TimetableClient({ options, initial, permissions }: TimetableClie
       <form className="flex flex-wrap items-end gap-4" aria-label="Choose a timetable" onSubmit={submit}>
         <div className="space-y-1.5">
           <Label htmlFor={`${ids}-session`}>Session</Label>
-          <Select value={sessionId} onValueChange={setSessionId}>
+          <Select
+            value={sessionId}
+            onValueChange={(v) => {
+              setSessionId(v);
+              // Keep the shift only if it has a period set in the new session
+              setShiftId((prev) => (options.shifts.some((s) => String(s.id) === prev && s.sessionIds.includes(Number(v))) ? prev : ""));
+            }}
+          >
             <SelectTrigger id={`${ids}-session`} className="w-44">
               <SelectValue placeholder="Session" />
             </SelectTrigger>

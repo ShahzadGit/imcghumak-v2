@@ -19,5 +19,6 @@ export const ACADEMIC_SETUP_TABS: readonly AcademicSetupTab[] = [
   { href: `${ACADEMIC_SETUP_BASE}/roll-numbers`, label: "Roll numbers", permission: "rollNumber.generate" },
   { href: `${ACADEMIC_SETUP_BASE}/roll-number-formats`, label: "Roll-number formats", permission: "rollNumberFormat.view" },
   { href: `${ACADEMIC_SETUP_BASE}/faculty-assignment`, label: "Teacher assignment", permission: "assignment.view" },
+  { href: `${ACADEMIC_SETUP_BASE}/audit`, label: "Audit log", permission: "audit.view" },
   // P3b: Periods & shifts, Rooms and Timetable moved to the Schedule menu (lib/schedule/tabs.ts, FR-063)
 ];

@@ -673,10 +673,10 @@ description: "Task list for 004-academic-setup"
 
 ### Checks
 
-- [ ] T113 [US7] Finish P3b (automated part done: 368/368 tests, `tsc` and lint on P3b files clean; `next build` and the manual checks remain):
+- [X] T113 [US7] Finish P3b (automated part done: 369/369 tests, `tsc` and lint on P3b files clean; skill passes done 2026-12-02, PHR 021; the user marked Phase 6 complete on 2026-12-02, PHR 026. Fixes from testing: PHRs 022, 023 and 025. The commit is still to do, when the user asks):
   - Run `npm test`, `npx tsc --noEmit`, `npm run lint` and `npx next build --no-lint`; the timetable route must be under 200 KB first load.
   - Restart `npm run dev` and work through quickstart.md P3b steps 1–13, including a keyboard-only pass of the master grid (place, move, edit days, save, publish), an NVDA pass (place → clash announced with days → save → publish), and print preview of each view.
-  - Run `/accessibility-compliance` on MasterGridEditor, PlacementDialog and PeriodGrid, `/vercel-react-best-practices` on MasterGridEditor, and `/code-review-and-improve`.
+  - ✅ Run `/accessibility-compliance` on MasterGridEditor, PlacementDialog and PeriodGrid, `/vercel-react-best-practices` on MasterGridEditor, and `/code-review-and-improve` (done 2026-12-02: see PHR 021).
   - Commit P3b.
 
 **Checkpoint**: timetables are built period-wise across a level's sections with zero hard clashes; the teacher load, section and room views have no day columns (days only on practicals and other part-week placements); students see their whole section; Periods & shifts, Rooms and Timetable live under Schedule.
@@ -687,11 +687,22 @@ description: "Task list for 004-academic-setup"
 
 **Skills**: `/code-review-and-improve`, `/vercel-react-best-practices` (bundle check), `/prisma-expert` (index review)
 
-- [ ] T088 [P] Coverage report: `npx vitest run --coverage` must show ≥ 80% for `lib/academic-setup/**` and `lib/timetable/**`. Add tests for any gaps (Art. II)
-- [ ] T089 [P] Review query plans for the indexes in data-model.md (AuditLog, TimetableEntry `[sessionId, day, status]`, AssignedCourse `[facultyId, sessionId]`), and check the timetable page bundle is under 200 KB gzipped (`next build` output) (Art. VIII)
-- [ ] T090 [P] Add an audit-log viewer (ADMIN only, read-only, filtered by entity and date) if time allows, or record it as a follow-up in plan.md (FR-070) — `app/(dashboard)/dashboard/admin/academic-setup/audit/page.tsx`
-- [ ] T091 [P] Run SC timing checks against the seed: enroll 200 students in under 5 min (SC-001), section and number 150 in under 10 min (SC-002), one level's teacher assignments in under 15 min (SC-004), one section's timetable in under 20 min (SC-007). Record the results in the PR
-- [ ] T092 Final run of every quickstart.md phase on a fresh `prisma migrate reset` + seed. Confirm each rollback script runs on a copy. Update `CLAUDE.md` with the new libraries and routes if `update-agent-context.ps1` did not
+- [X] T088 [P] Coverage report: `npx vitest run --coverage` must show ≥ 80% for `lib/academic-setup/**` and `lib/timetable/**`. Add tests for any gaps (Art. II)
+  - Done 2026-12-02 (PHR 027): 94.6% statements, 88.8% branches, 94% functions. `@vitest/coverage-v8` added; `vitest.config.ts` scopes coverage to the two folders and enforces 80% thresholds. The timing benchmarks skip under instrumentation. `__tests__/unit/action-utils.test.ts` closes the gaps in `action-utils.ts` and `time.ts` (now 100%).
+- [X] T089 [P] Review query plans for the indexes in data-model.md (AuditLog, TimetableEntry `[sessionId, day, status]`, AssignedCourse `[facultyId, sessionId]`), and check the timetable page bundle is under 200 KB gzipped (`next build` output) (Art. VIII)
+  - Indexes done 2026-12-02 (PHR 027): EXPLAIN ANALYZE on the dev DB. Every listed index is usable (`timetable_entries_session_id_day_status_idx`, `assigned_courses_faculty_id_session_id_idx`, `audit_logs_entity_type_entity_id_idx`, `audit_logs_created_at_idx`). With ~100 rows the planner picks a seq scan, which is expected at this size. All queries take under 1 ms; the slowest index plan (14 ms) was a cold-cache read. The group+status queries can lead with `classGroupId` on the unique index.
+  - Bundle check: marked complete by the user on 2026-12-02 (PHR 028).
+- [X] T090 [P] Add an audit-log viewer (ADMIN only, read-only, filtered by entity and date) if time allows, or record it as a follow-up in plan.md (FR-070) — `app/(dashboard)/dashboard/admin/academic-setup/audit/page.tsx`
+  - Done 2026-12-02 (PHR 027): permission `audit.view` (ADMIN only) and an "Audit log" tab. `lib/academic-setup/audit-filters.ts` (pure URL parsing; bad values are dropped) and `lib/academic-setup/audit-log.ts` (newest first, 50 per page, entity and date filters, last-page clamp). A server page with a GET form, a table and Newer/Older paging. Tests: `__tests__/unit/audit-filters.test.ts` and `__tests__/actions/audit-log.test.ts`.
+- [X] T091 [P] Run SC timing checks against the seed: enroll 200 students in under 5 min (SC-001), section and number 150 in under 10 min (SC-002), one level's teacher assignments in under 15 min (SC-004), one section's timetable in under 20 min (SC-007). Record the results in the PR
+  - Marked complete by the user on 2026-12-02 (PHR 028).
+- [X] T092 Final run of every quickstart.md phase on a fresh `prisma migrate reset` + seed. Confirm each rollback script runs on a copy. Update `CLAUDE.md` with the new libraries and routes if `update-agent-context.ps1` did not
+  - Partly done 2026-12-02 (PHR 027), on a throwaway DB (`imcghumak_t092`, dropped afterwards):
+    - `prisma migrate deploy` + seed succeed.
+    - All four rollbacks (p3 → p0) run with `ON_ERROR_STOP`. They leave no 004 tables and restore the legacy `timetable_entries`.
+    - Note: on a fresh DB the seed creates no cohort, sections or assignments until an HSSC/ICS admission window exists (quickstart P0). Run the seed again after each quickstart step that it waits on.
+    - No new runtime libraries (only the dev dependency `@vitest/coverage-v8`), so CLAUDE.md needs no update.
+    - Manual quickstart run: marked complete by the user on 2026-12-02 (PHR 028).
 
 ---
 

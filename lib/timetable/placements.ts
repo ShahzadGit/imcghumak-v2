@@ -120,7 +120,7 @@ const WHEN_SUFFIX = / (Mon|Tue|Wed|Thu|Fri|Sat) (\d{2}:\d{2}–\d{2}:\d{2})$/;
 
 /**
  * Clashes per placement: one message per clash (the day taken out of it) with the days it happens on.
- * Both placements of a pair get the clash when both are being edited.
+ * Both placements of a pair get the clash when both are being edited, each worded to name the other class.
  */
 export function groupClashesByPlacement(
   report: ClashReport,
@@ -136,10 +136,11 @@ export function groupClashesByPlacement(
   }
   const out: PlacementClashes = {};
   for (const c of report.clashes) {
-    const message = c.message.replace(WHEN_SUFFIX, " $2");
-    for (const k of new Set(c.entryKeys)) {
+    c.entryKeys.forEach((k, side) => {
       const placement = owner.get(k);
-      if (!placement) continue;
+      if (!placement) return;
+      // Each side of the pair names the other class (the engine's message is written from entryKeys[0])
+      const message = (side === 1 && c.otherMessage ? c.otherMessage : c.message).replace(WHEN_SUFFIX, " $2");
       const list = (out[placement] ??= []);
       const found = list.find((x) => x.kind === c.kind && x.message === message);
       if (found) {
@@ -147,7 +148,21 @@ export function groupClashesByPlacement(
       } else {
         list.push({ kind: c.kind, message, days: [c.day] });
       }
-    }
+    });
   }
   return out;
+}
+
+/**
+ * Electives that share one section's cell without clashing: they run in parallel, and each student goes to
+ * the one they are registered for (e.g. Economics and Statistics for section H, each maybe combined with
+ * other sections). Empty unless at least two such electives are in the cell. Keeps the items' order.
+ */
+export function parallelElectiveKeys(
+  items: readonly Placement[],
+  isElective: (classGroupId: number) => boolean,
+  clashKeys: ReadonlySet<string>
+): string[] {
+  const keys = items.filter((p) => isElective(p.classGroupId) && !clashKeys.has(p.key)).map((p) => p.key);
+  return keys.length >= 2 ? keys : [];
 }
